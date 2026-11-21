@@ -156,3 +156,35 @@ def test_a_changed_variable_is_not_taken_for_no_project_by_the_env_loader(fresh,
     monkeypatch.setenv(paths.ENV_VAR, str(make_project(fresh / "second")))
     with pytest.raises(paths.ProjectRootChangedError):
         paths.load_project_env()
+
+
+def test_the_variable_set_to_the_root_already_found_is_no_change(fresh, monkeypatch):
+    """fallacy-detection's area tests: the search found the repo, then the
+    measure script set the variable to that same repo. The root is the same."""
+    project = make_project(fresh / "project")
+    monkeypatch.chdir(project / "config")
+    assert paths.find_project_root() == project.resolve()
+    monkeypatch.setenv(paths.ENV_VAR, str(project / "config" / ".."))  # same directory, other spelling
+    assert paths.find_project_root() == project.resolve()
+    monkeypatch.delenv(paths.ENV_VAR)
+    assert paths.find_project_root() == project.resolve()
+
+
+def test_a_variable_naming_no_project_after_the_root_was_fixed_is_a_change(fresh, monkeypatch):
+    monkeypatch.chdir(make_project(fresh / "project"))
+    paths.find_project_root()
+    monkeypatch.setenv(paths.ENV_VAR, str(fresh))  # holds no config/config.yaml
+    with pytest.raises(paths.ProjectRootChangedError, match="holds no config/config.yaml"):
+        paths.load_project_env()
+
+
+def test_cache_clear_still_forgets_the_root(fresh, monkeypatch):
+    """Callers in topic repos reset with find_project_root.cache_clear()
+    (fallacy-detection tests/test_data_loader.py)."""
+    first = make_project(fresh / "first")
+    second = make_project(fresh / "second")
+    monkeypatch.setenv(paths.ENV_VAR, str(first))
+    paths.find_project_root()
+    monkeypatch.setenv(paths.ENV_VAR, str(second))
+    paths.find_project_root.cache_clear()
+    assert paths.find_project_root() == second.resolve()

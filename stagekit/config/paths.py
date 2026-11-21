@@ -49,31 +49,45 @@ _fixed: tuple[str | None, Path] | None = None
 def find_project_root() -> Path:
     """The project root, by ``STAGEKIT_PROJECT_ROOT`` or by search from the working directory.
 
-    The first lookup fixes the root for the process; later lookups return
-    it while the variable keeps the value it had then (an empty variable
-    counts as unset). A changed variable (set, unset or another value)
-    raises instead of being ignored: the
-    configs, data and ``.env`` read so far came from the fixed root.
-    ``reset_project_root`` starts a new project context.
+    The first lookup fixes the root for the process. When the variable
+    later has another value (set, unset or changed; an empty variable
+    counts as unset), the root is looked up again under it: the same
+    resolved directory is no change (a script that sets the variable to
+    the root the search already found), another directory, or none,
+    raises instead of being ignored — the configs, data and ``.env`` read
+    so far came from the fixed root. ``reset_project_root`` starts a new
+    project context.
 
     Raises:
         ProjectRootError: If the variable names a directory without
             ``config/config.yaml``, or it is unset and the working directory
             and its parents hold none, or more than one.
         ProjectRootChangedError: If the variable changed after the root
-            was fixed.
+            was fixed and now leads to another root, or to none.
     """
     global _fixed
     named = os.environ.get(ENV_VAR) or None
-    if _fixed is not None:
-        fixed_named, root = _fixed
-        if named != fixed_named:
-            raise ProjectRootChangedError(
-                f"{ENV_VAR} changed from {fixed_named!r} to {named!r} after the project root "
-                f"was fixed at {root}; call reset_project_root() to start a new project context"
-            )
+    if _fixed is None:
+        root = _look_up_root(named)
+        _fixed = (named, root)
         return root
-    root = _look_up_root(named)
+    fixed_named, root = _fixed
+    if named == fixed_named:
+        return root
+    try:
+        now = _look_up_root(named)
+    except ProjectRootError as e:
+        raise ProjectRootChangedError(
+            f"{ENV_VAR} changed from {fixed_named!r} to {named!r} after the project root "
+            f"was fixed at {root}, and now leads to no root ({e}); call reset_project_root() "
+            f"to start a new project context"
+        ) from e
+    if now != root:
+        raise ProjectRootChangedError(
+            f"{ENV_VAR} changed from {fixed_named!r} to {named!r} after the project root "
+            f"was fixed at {root}; it now leads to {now}; call reset_project_root() to start "
+            f"a new project context"
+        )
     _fixed = (named, root)
     return root
 
@@ -82,7 +96,9 @@ def reset_project_root() -> None:
     """Forget the fixed project root: the next lookup reads the variable and
     the working directory again.
 
-    The one way to change the project within a process (and between tests).
+    The one way to change the project within a process (and between tests);
+    ``find_project_root.cache_clear()``, the name of the earlier cache, is
+    the same call.
     Only the root is forgotten: what was read under the old root — the
     project's ``.env`` in the environment, registered prompts, loaded
     topics, ``run.utils.config_topics`` — stays. Call ``load_project_env()``
@@ -94,6 +110,12 @@ def reset_project_root() -> None:
     """
     global _fixed
     _fixed = None
+
+
+# The name functools.cache gave the reset; topic repos' tests call it
+# (fallacy-detection tests/test_data_loader.py). Functions take attributes,
+# the type checker does not know this one.
+find_project_root.cache_clear = reset_project_root  # type: ignore[attr-defined]
 
 
 def _look_up_root(named: str | None) -> Path:
