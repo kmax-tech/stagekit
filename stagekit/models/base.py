@@ -185,6 +185,10 @@ class LLMCallResult:
     error: Optional[str] = None
     error_type: Optional[str] = None
     raw_response: Optional[str] = None
+    # Why the model stopped on the attempt that gave raw_response, as the
+    # backend reported it ("length": cut off); None when it reports none,
+    # and on a cache hit.
+    finish_reason: Optional[str] = None
 
     @staticmethod
     def summarize(results: list["LLMCallResult"]) -> Dict[str, Any]:
@@ -252,6 +256,7 @@ class _AttemptResult:
     error: Optional[str] = None
     error_type: Optional[str] = None
     source: str = "llm"  # "llm" or "cache" (when race lost)
+    finish_reason: Optional[str] = None
 
     @property
     def success(self) -> bool:
@@ -390,6 +395,7 @@ class LLMBaseModel(BaseModel, ABC):
 
         # Retry loop
         last_raw = ""
+        last_finish_reason = None
         last_error = None
         last_error_type = None
         attempts_made = 0
@@ -397,7 +403,8 @@ class LLMBaseModel(BaseModel, ABC):
         for attempt in range(max_retries + 1):
             attempts_made = attempt + 1
             ar = self._single_attempt(ctx, attempt)
-            last_raw = ar.raw or last_raw  # keep most recent non-empty raw
+            if ar.raw:  # keep the most recent non-empty raw, with its finish reason
+                last_raw, last_finish_reason = ar.raw, ar.finish_reason
             # Message and type travel together: carrying them forward
             # separately reports one attempt's message under another
             # attempt's type.
@@ -407,6 +414,7 @@ class LLMBaseModel(BaseModel, ABC):
                 return LLMCallResult(
                     value=ar.parsed, source=ar.source, success=True,
                     attempts=attempt + 1, raw_response=last_raw,
+                    finish_reason=last_finish_reason,
                 )
             # Don't retry fatal (non-transient) errors
             if ar.error_type in _FATAL_ERROR_TYPES:
@@ -428,7 +436,7 @@ class LLMBaseModel(BaseModel, ABC):
             value=None, source="llm", success=False,
             attempts=attempts_made,
             error=last_error, error_type=last_error_type,
-            raw_response=last_raw,
+            raw_response=last_raw, finish_reason=last_finish_reason,
         )
 
     # --------------------------------------------------
@@ -552,7 +560,7 @@ class LLMBaseModel(BaseModel, ABC):
 
     def _parse_and_diagnose(
         self, ctx: _LLMCallContext, attempt: int, raw: str,
-        thinking: str = "",
+        thinking: str = "", finish_reason: Optional[str] = None,
     ) -> tuple[Optional[Any], Optional[str]]:
         """Parse raw LLM output and record diagnostics if enabled.
 
@@ -561,6 +569,8 @@ class LLMBaseModel(BaseModel, ABC):
             attempt: Zero-based retry attempt, recorded in the diagnostic.
             raw: The model's answer. Only this is parsed.
             thinking: The reasoning trace, recorded but never parsed.
+            finish_reason: Why the model stopped, as the backend reported
+                it; recorded.
 
         Returns:
             (parsed_result, error_string).
@@ -600,6 +610,7 @@ class LLMBaseModel(BaseModel, ABC):
                     thinking=thinking,
                     parsed_output=parsed,
                     error=error,
+                    finish_reason=finish_reason,
                 ),
             )
 
@@ -692,9 +703,10 @@ class LLMBaseModel(BaseModel, ABC):
             answer = self.backend.generate(ctx.prompt)
             raw = answer.raw or ""
             thinking = answer.thinking or ""
+            finish_reason = answer.finish_reason
 
             parsed, error = self._parse_and_diagnose(
-                ctx, attempt, raw, thinking,
+                ctx, attempt, raw, thinking, finish_reason,
             )
 
             if parsed is not None:
@@ -702,11 +714,17 @@ class LLMBaseModel(BaseModel, ABC):
                 if self.cache and ctx.cache_key:
                     existing = self._write_cache(ctx, parsed, raw, thinking)
                     if existing is not None:
-                        return _AttemptResult(parsed=existing, raw=raw, source="cache")
-                return _AttemptResult(parsed=parsed, raw=raw)
+                        return _AttemptResult(
+                            parsed=existing, raw=raw, source="cache",
+                            finish_reason=finish_reason,
+                        )
+                return _AttemptResult(parsed=parsed, raw=raw, finish_reason=finish_reason)
 
             self.llm_stats.record_parse_failure(ctx.parser_id)
-            return _AttemptResult(raw=raw, error=error, error_type="parse_failure")
+            return _AttemptResult(
+                raw=raw, error=error, error_type="parse_failure",
+                finish_reason=finish_reason,
+            )
 
         except (CacheCorruptionError, CacheMiss):
             # Infrastructure failure, not an LLM failure: retrying cannot

@@ -16,8 +16,8 @@ from stagekit.models.llm_cache import CacheCorruptionError, CacheMiss
 from tests.llm_harness import HarnessModel, meta_cfg, model_cfg
 
 
-def _response(text):
-    return SimpleNamespace(text=text, thinking="trace")
+def _response(text, finish_reason="stop"):
+    return SimpleNamespace(text=text, thinking="trace", finish_reason=finish_reason)
 
 
 class FakeCache:
@@ -44,7 +44,7 @@ def test_a_call_goes_through_the_bound_cache():
     with answers_through(cache):
         answer = backend.generate("p")
     assert isinstance(backend, LabkitBackend)
-    assert (answer.raw, answer.thinking) == ("answer to p", "trace")
+    assert (answer.raw, answer.thinking, answer.finish_reason) == ("answer to p", "trace", "stop")
     assert cache.calls == [("llama3.2", "p", 0.3)]
 
 
@@ -82,3 +82,16 @@ def test_a_corrupt_entry_stops_too():
     cache = FakeCache(error=llm_cache.CacheCorruptionError("not an entry"))
     with answers_through(cache), pytest.raises(CacheCorruptionError, match="labkit cache"):
         _backend().generate("p")
+
+
+def test_a_cut_off_answer_says_so_through_its_finish_reason(monkeypatch):
+    """labkit's finish_reason reaches the Answer: "length" is a model that
+    ran out of tokens, a cut-off answer whatever the parser makes of it."""
+    monkeypatch.setattr(llm, "complete_response", lambda *a, **k: _response('{"ranking": ["A5"', "length"))
+    answer = _backend().generate("p")
+    assert (answer.raw, answer.finish_reason) == ('{"ranking": ["A5"', "length")
+
+
+def test_a_backend_that_reports_no_finish_reason_leaves_it_none(monkeypatch):
+    monkeypatch.setattr(llm, "complete_response", lambda *a, **k: _response("x", None))
+    assert _backend().generate("p").finish_reason is None

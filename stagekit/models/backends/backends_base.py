@@ -21,10 +21,15 @@ class Answer(NamedTuple):
     Attributes:
         raw: The model's answer, as handed to the parser.
         thinking: The reasoning trace, or "" for a model that does not think.
+        finish_reason: Why the model stopped, as the backend reported it
+            (e.g. "stop", or "length" for an answer cut off at the token
+            limit); None when the backend reports none. Only the labkit
+            backend passes one today.
     """
 
     raw: str
     thinking: str = ""
+    finish_reason: str | None = None
 
 
 class BackendContractError(RuntimeError):

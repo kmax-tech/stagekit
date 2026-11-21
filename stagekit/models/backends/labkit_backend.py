@@ -90,4 +90,4 @@ class LabkitBackend(LLMBackend):
             raise CacheMiss(f"labkit replay: {exc}") from exc
         except llm_cache.CacheCorruptionError as exc:
             raise CacheCorruptionError(f"labkit cache: {exc}") from exc
-        return Answer(raw=response.text, thinking=response.thinking)
+        return Answer(raw=response.text, thinking=response.thinking, finish_reason=response.finish_reason)
