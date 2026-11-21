@@ -102,9 +102,12 @@ class PipelineStage:
     optional_config: List[str] = ["table_method"]
     artifact_schemas: dict = {}  # field → schema spec (see artifact_schemas.py)
     # Prompt and parser registry keys this stage uses (code-path stages
-    # only — YAML-path stages get theirs from llm_task config).  Inventory
-    # declarations so `uses_prompts`/`uses_parsers` + YAML llm_task refs
-    # cover the full prompt/parser surface for audits and preflight.
+    # only — YAML-path stages get theirs from llm_task config), so
+    # `uses_prompts`/`uses_parsers` + YAML llm_task refs cover the full
+    # prompt/parser surface for audits, preflight and instrument_snapshot.
+    # `uses_prompts` is binding: LLMWorkflowStage.run_llm_step refuses a
+    # template outside it (and the stage's own llm_task template).
+    # `uses_parsers` is not enforced.
     uses_prompts: List[str] = []
     uses_parsers: List[str] = []
     table_method: str | None = None  # if set, this stage's metrics appear in table_summary
@@ -717,6 +720,13 @@ class LLMWorkflowStage(PipelineStage):
 
     optional_config = ["batch_size"]
 
+    @classmethod
+    def declared_templates(cls, stage_cfg: PipelineStageConfig) -> set[str]:
+        """The templates ``run_llm_step`` may send for *stage_cfg*: the class's
+        ``uses_prompts`` and the template of the stage's own ``llm_task``."""
+        own = _stage_llm_task_template(stage_cfg)
+        return set(cls.uses_prompts) | ({own} if own else set())
+
     def run_llm_step(
         self,
         model,
@@ -734,11 +744,27 @@ class LLMWorkflowStage(PipelineStage):
         cache scope (``dataset_id``), saves a rendered prompt-debug
         example, and runs the batched stateless LLM call.  Tasks must
         carry ``item_id``; template fields come from the task dicts.
+
+        Raises:
+            StageValidationError: If *prompt* is neither in the class's
+                ``uses_prompts`` nor the template of the stage's own
+                ``llm_task`` — before any model call. Those are the names
+                ``instrument_snapshot`` reports as used and labkit holds
+                to the protocol; a template sent outside them would reach
+                the model unregistered.
         """
         from stagekit.parsers.registry import get_parser
         from stagekit.prompts.registry import get_prompt
 
         stage_name = ctx.stage_cfg.name
+        declared = self.declared_templates(ctx.stage_cfg)
+        if prompt not in declared:
+            own = _stage_llm_task_template(ctx.stage_cfg)
+            problem = (
+                f"template '{prompt}' is not declared: uses_prompts={sorted(type(self).uses_prompts)}, "
+                f"llm_task template={own!r}"
+            )
+            raise StageValidationError(stage_name, [problem])
         template = get_prompt(prompt)
         parser_obj = get_parser(parser)
         label = label or prompt
@@ -772,6 +798,14 @@ class LLMWorkflowStage(PipelineStage):
             batch_size=batch_size,
             desc=f"{stage_name}:{label}",
         )
+
+
+def _stage_llm_task_template(stage_cfg: PipelineStageConfig) -> str | None:
+    """The template of the stage's own ``llm_task`` (``llm_task_cfg``, set
+    when the stage configs are resolved), None without one. The global
+    ``llm_task`` is not the stage's own."""
+    task = stage_cfg.llm_task_cfg
+    return task.template if task is not None else None
 
 
 def set_enrichment(record: dict, key: str, value: dict) -> None:
