@@ -1,11 +1,13 @@
-"""A workflow stage sends only the templates it declared, so the declared list is the used one.
+"""A workflow stage sends only templates it declared, so every sent template is in the snapshot.
 
 ``instrument_snapshot`` (stagekit/analysis/repro_hash.py) reports a stage's
-``uses_prompts`` and its ``llm_task`` template; labkit's
-``require_registered_templates`` holds exactly those to the protocol. The
-case it answers (twostage-argument-demo, copy, 2026-11-21): stage 2 sent
-``rank_arguments_alt`` while ``uses_prompts`` named ``rank_arguments``; the
-snapshot listed the declared name and the registration check passed.
+``uses_prompts``, its ``llm_task`` template and the global ``llm_task``'s
+template; labkit's ``require_registered_templates`` holds those to the
+protocol. The refusal comes at the step that would send the template, not
+in advance. The case it answers (twostage-argument-demo, copy,
+2026-11-21): stage 2 sent ``rank_arguments_alt`` while ``uses_prompts``
+named ``rank_arguments``; the snapshot listed the declared name and the
+registration check passed.
 """
 
 import pytest
