@@ -382,6 +382,21 @@ def resolve(coordinate: str, *, pins_path: Path | None = None) -> Pin:
     )
 
 
+def artifact_path(pin: Pin, artifact_key: str, *, project_root: Path | None = None) -> Path:
+    """Where *pin*'s artifact *artifact_key* lies: its file in the pinned run.
+
+    Raises:
+        PinError: If the key is not pinned under this coordinate.
+    """
+    art = pin.artifacts.get(artifact_key)
+    if art is None:
+        raise PinError(
+            f"pin '{pin.coordinate}' has no artifact '{artifact_key}' "
+            f"(pinned: {sorted(pin.artifacts)})"
+        )
+    return pin.resolved_run_dir(project_root) / art.file
+
+
 def load(pin: Pin, artifact_key: str, *, project_root: Path | None = None) -> Any:
     """Read one pinned artifact from its run, hash-verified.
 
@@ -393,13 +408,8 @@ def load(pin: Pin, artifact_key: str, *, project_root: Path | None = None) -> An
     """
     from stagekit.stages.artifact_schemas import verify_recorded_hashes
 
-    art = pin.artifacts.get(artifact_key)
-    if art is None:
-        raise PinError(
-            f"pin '{pin.coordinate}' has no artifact '{artifact_key}' "
-            f"(pinned: {sorted(pin.artifacts)})"
-        )
-    path = pin.resolved_run_dir(project_root) / art.file
+    path = artifact_path(pin, artifact_key, project_root=project_root)
+    art = pin.artifacts[artifact_key]
     if not path.exists():
         raise FileNotFoundError(
             f"pin '{pin.coordinate}': {path} is missing — the pinned run was "

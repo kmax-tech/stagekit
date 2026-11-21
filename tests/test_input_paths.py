@@ -63,7 +63,7 @@ def test_dataset_mode_reads_the_dataset_and_the_split_file(project):
     cfg = AppConfig(data=DataConfig(dataset_path="data/d.jsonl", split_id="s1", split_dir="splits"))
     assert config_input_paths(cfg) == {
         "data.dataset_path": project / "data" / "d.jsonl",
-        "data.split_id": project / "splits" / "s1.json",
+        "data.split_file": project / "splits" / "s1.json",
     }
 
 
@@ -120,3 +120,31 @@ def test_an_inherited_root_names_the_file_stagekit_reads_not_the_working_copys(m
         assert paths.project_path(cfg.data.file_path) == main / "data" / "topics.jsonl"
     finally:
         paths.reset_project_root()
+
+
+def test_a_pinned_preload_artifact_is_the_file_in_the_pinned_run(project):
+    """pipeline.preload_artifacts reads the pinned run's file (pins.yaml names
+    the run): an input of the measurement like the data file."""
+    from stagekit.run import pins
+
+    pins.write_pins({"base/toy": pins.Pin(
+        coordinate="base/toy", run_dir="output/run-1", run_id="run-1", repro_hash="h",
+        artifacts={"classify.predictions": pins.PinnedArtifact(file="artifacts/predictions.json", sha256="x")},
+    )})
+    cfg = AppConfig(
+        data=DataConfig(mode="none"),
+        pipeline=PipelineConfig(preload_artifacts={"classify.predictions": "pin:base/toy"}),
+    )
+    assert config_input_paths(cfg) == {
+        "pipeline.preload_artifacts.classify.predictions": project / "output" / "run-1" / "artifacts" / "predictions.json",
+    }
+
+
+@pytest.mark.usefixtures("project")
+def test_a_preload_without_a_pin_is_refused():
+    from stagekit.run.pins import PinNotFoundError
+
+    cfg = AppConfig(data=DataConfig(mode="none"),
+                    pipeline=PipelineConfig(preload_artifacts={"classify.predictions": "pin:none/such"}))
+    with pytest.raises(PinNotFoundError):
+        config_input_paths(cfg)
