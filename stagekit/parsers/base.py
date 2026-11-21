@@ -4,6 +4,8 @@ import logging
 import json_repair
 from typing import Any, Callable, Dict, List, Optional
 
+from stagekit.parsers.repair import AnswerRepair, describe_repair
+
 logger = logging.getLogger(__name__)
 
 
@@ -90,7 +92,8 @@ class BaseResponseParser:
     OUTPUT_REQUIRED: List[str] = []
 
     # Optional JSON Schema for schema-guided repair via json_repair.
-    # When set, repair_json uses it to coerce types and fill defaults.
+    # When set, repair_json uses it to coerce types and fill defaults; an
+    # answer whose value that changes counts as repaired (repair_answer).
     OUTPUT_SCHEMA: Optional[Dict[str, Any]] = None
 
     # ============================================================
@@ -165,6 +168,25 @@ class BaseResponseParser:
             repaired = repaired[0]
         return json.dumps(repaired, ensure_ascii=False)
 
+    def repair_answer(self, response_str: str, *, enabled: bool) -> AnswerRepair:
+        """The text parse() reads, and whether repair_json changed the answer.
+
+        A parser that reads plain text overrides ``repair_json`` to return
+        its input; its answers are then never repaired.
+
+        Args:
+            response_str: The model's answer.
+            enabled: False hands the answer to parse() as it is.
+
+        Returns:
+            The repair (``stagekit.parsers.repair``). It records what
+            happened; whether a repaired answer may enter a result number
+            is the experiment's evaluation rule, not stagekit's.
+        """
+        if not enabled:
+            return AnswerRepair(text=response_str, repaired=False, kinds=(), enabled=False)
+        return describe_repair(response_str, self.repair_json(response_str))
+
     # ============================================================
     # Output Parsing
     # ============================================================
@@ -186,8 +208,15 @@ class BaseResponseParser:
         fields: Optional[Dict[str, Any]] = None,
         entry_meta: Optional[Dict[str, Any]] = None,
         template_str: Optional[str] = None,
+        repair: bool = True,
     ) -> Optional[Any]:
         """Repair, parse, gate (OUTPUT_REQUIRED, template echo), log failures.
+
+        Args:
+            repair: Run ``repair_answer`` first. False parses
+                *response_str* as it is: ``LLMBaseModel`` repairs before
+                calling this, to record the repair, and when the repair is
+                off (``meta.repair_answers``) a broken answer fails here.
 
         Returns:
             The parsed result, or None on any rejection. (This used to
@@ -195,7 +224,7 @@ class BaseResponseParser:
             never set and reported a fallback mechanism that does not
             exist — audit C3.)
         """
-        response_str = self.repair_json(response_str)
+        response_str = self.repair_answer(response_str, enabled=repair).text
 
         try:
             result = self.parse(response_str, fields)

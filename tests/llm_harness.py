@@ -19,6 +19,7 @@ from stagekit.config.classes import MetaConfig, ModelConfig
 from stagekit.models.backends.backends_base import Answer
 from stagekit.models.base import LLMBaseModel
 from stagekit.models.llm_cache import LLMCache
+from stagekit.parsers.repair import AnswerRepair
 
 #: Distinguishes "caller passed None on purpose" from "caller said nothing".
 KEEP_DEFAULT: Any = object()
@@ -59,12 +60,17 @@ class FakeParser:
         """Pass the caller's fields through unchanged."""
         return fields
 
+    def repair_answer(self, raw: str, *, enabled: bool) -> AnswerRepair:
+        """Leave the answer as it is, as a parser of plain text does."""
+        return AnswerRepair(text=raw, repaired=False, kinds=(), enabled=enabled)
+
     def parse_with_logging(
         self,
         raw: str,
         fields: Optional[dict] = None,
         entry_meta: Optional[dict] = None,
         template_str: Optional[str] = None,
+        repair: bool = True,
     ) -> Optional[dict]:
         """Return the parsed result per the script.
 

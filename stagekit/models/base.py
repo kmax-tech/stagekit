@@ -19,6 +19,7 @@ from stagekit.models.backends.factory import (
 )
 from stagekit.models.backends.factory import build_backend
 from stagekit.parsers.base import BaseResponseParser
+from stagekit.parsers.repair import AnswerRepair
 from stagekit.prompts.base import PromptTemplate, PromptRenderer
 from stagekit.models.llm_cache import LLMCache
 from stagekit.utils.parse_diagnostics import ParseDiagnostics
@@ -77,6 +78,9 @@ class LLMRunStats:
     retries: int = 0
     parse_success: int = 0
     parse_failure: int = 0
+    # Parsed answers whose text the repair changed (stagekit.parsers.repair);
+    # they are also in parse_success. A count, not an exclusion.
+    parse_repaired: int = 0
     parse_diagnostics: Dict[str, list] = field(
         default_factory=lambda: defaultdict(list)
     )
@@ -105,6 +109,7 @@ class LLMRunStats:
                 "retries": self.retries,
                 "parse_success": self.parse_success,
                 "parse_failure": self.parse_failure,
+                "parse_repaired": self.parse_repaired,
                 "per_parser": {
                     parser: dict(stats) for parser, stats in self.per_parser.items()
                 },
@@ -140,6 +145,11 @@ class LLMRunStats:
             self.parse_failure += 1
             self.per_parser[parser_id]["failure"] += 1
 
+    def record_parse_repaired(self, parser_id: str):
+        with self._lock:
+            self.parse_repaired += 1
+            self.per_parser[parser_id]["repaired"] += 1
+
     def record_parse_diagnostic(self, parser_id: str, diag):
         with self._lock:
             self.parse_diagnostics[parser_id].append(diag)
@@ -164,6 +174,7 @@ class LLMRunStats:
             self.retries = 0
             self.parse_success = 0
             self.parse_failure = 0
+            self.parse_repaired = 0
             self.errors.clear()
             self.failed_items.clear()
             self.retry_exhausted_items.clear()
@@ -189,6 +200,12 @@ class LLMCallResult:
     # backend reported it ("length": cut off); None when it reports none,
     # and on a cache hit.
     finish_reason: Optional[str] = None
+    # What the repair did to raw_response before the parser read it
+    # (stagekit.parsers.repair). None on a cache hit (the cache stores the
+    # parsed value only) and when the repair itself raised. A record, not a
+    # verdict: whether a repaired answer enters a number is the
+    # experiment's evaluation rule; stagekit counts it like any other.
+    repair: Optional[AnswerRepair] = None
 
     @staticmethod
     def summarize(results: list["LLMCallResult"]) -> Dict[str, Any]:
@@ -257,6 +274,7 @@ class _AttemptResult:
     error_type: Optional[str] = None
     source: str = "llm"  # "llm" or "cache" (when race lost)
     finish_reason: Optional[str] = None
+    repair: Optional[AnswerRepair] = None
 
     @property
     def success(self) -> bool:
@@ -396,6 +414,7 @@ class LLMBaseModel(BaseModel, ABC):
         # Retry loop
         last_raw = ""
         last_finish_reason = None
+        last_repair = None
         last_error = None
         last_error_type = None
         attempts_made = 0
@@ -403,8 +422,8 @@ class LLMBaseModel(BaseModel, ABC):
         for attempt in range(max_retries + 1):
             attempts_made = attempt + 1
             ar = self._single_attempt(ctx, attempt)
-            if ar.raw:  # keep the most recent non-empty raw, with its finish reason
-                last_raw, last_finish_reason = ar.raw, ar.finish_reason
+            if ar.raw:  # keep the most recent non-empty raw, with what belongs to it
+                last_raw, last_finish_reason, last_repair = ar.raw, ar.finish_reason, ar.repair
             # Message and type travel together: carrying them forward
             # separately reports one attempt's message under another
             # attempt's type.
@@ -414,7 +433,7 @@ class LLMBaseModel(BaseModel, ABC):
                 return LLMCallResult(
                     value=ar.parsed, source=ar.source, success=True,
                     attempts=attempt + 1, raw_response=last_raw,
-                    finish_reason=last_finish_reason,
+                    finish_reason=last_finish_reason, repair=last_repair,
                 )
             # Don't retry fatal (non-transient) errors
             if ar.error_type in _FATAL_ERROR_TYPES:
@@ -437,6 +456,7 @@ class LLMBaseModel(BaseModel, ABC):
             attempts=attempts_made,
             error=last_error, error_type=last_error_type,
             raw_response=last_raw, finish_reason=last_finish_reason,
+            repair=last_repair,
         )
 
     # --------------------------------------------------
@@ -561,8 +581,15 @@ class LLMBaseModel(BaseModel, ABC):
     def _parse_and_diagnose(
         self, ctx: _LLMCallContext, attempt: int, raw: str,
         thinking: str = "", finish_reason: Optional[str] = None,
-    ) -> tuple[Optional[Any], Optional[str]]:
-        """Parse raw LLM output and record diagnostics if enabled.
+    ) -> tuple[Optional[Any], Optional[str], Optional[AnswerRepair]]:
+        """Repair and parse raw LLM output; record its diagnostic.
+
+        The diagnostic is recorded when ``meta.store_parse_diagnostics`` is
+        on, and for a repaired answer always: its raw answer is the only
+        trace of what the model wrote. A repaired answer is counted in
+        ``LLMRunStats.parse_repaired`` and otherwise treated like any
+        other — whether it may enter a number is the experiment's
+        evaluation rule.
 
         Args:
             ctx: The call context (parser, ids, prompt version).
@@ -573,15 +600,18 @@ class LLMBaseModel(BaseModel, ABC):
                 it; recorded.
 
         Returns:
-            (parsed_result, error_string).
+            (parsed_result, error_string, repair); repair is None when the
+            repair itself raised.
         """
         parsed = None
         error = None
+        repair = None
 
         assert ctx.parser is not None  # guaranteed by _execute_llm_call
         try:
+            repair = ctx.parser.repair_answer(raw.strip(), enabled=True)
             parsed = ctx.parser.parse_with_logging(
-                raw.strip(),
+                repair.text,
                 fields=ctx.parser_fields,
                 entry_meta={
                     "backend": ctx.backend_name,
@@ -592,12 +622,16 @@ class LLMBaseModel(BaseModel, ABC):
                     "attempt": attempt,
                 },
                 template_str=ctx.template_str,
+                repair=False,
             )
         except Exception as e:
             error = str(e)
 
+        repaired = repair is not None and repair.repaired
+        if repaired and parsed is not None:
+            self.llm_stats.record_parse_repaired(ctx.parser_id)
         assert self.meta_cfg is not None  # guaranteed by _execute_llm_call
-        if self.meta_cfg.store_parse_diagnostics:
+        if self.meta_cfg.store_parse_diagnostics or repaired:
             self.llm_stats.record_parse_diagnostic(
                 ctx.parser_id,
                 ParseDiagnostics(
@@ -611,10 +645,14 @@ class LLMBaseModel(BaseModel, ABC):
                     parsed_output=parsed,
                     error=error,
                     finish_reason=finish_reason,
+                    parsed_text=None if repair is None else repair.text,
+                    repaired=repaired,
+                    repair_kinds=[] if repair is None else list(repair.kinds),
+                    repair_enabled=None if repair is None else repair.enabled,
                 ),
             )
 
-        return parsed, error
+        return parsed, error, repair
 
     def _write_cache(
         self, ctx: _LLMCallContext, parsed: Any, raw: str, thinking: str = "",
@@ -705,7 +743,7 @@ class LLMBaseModel(BaseModel, ABC):
             thinking = answer.thinking or ""
             finish_reason = answer.finish_reason
 
-            parsed, error = self._parse_and_diagnose(
+            parsed, error, repair = self._parse_and_diagnose(
                 ctx, attempt, raw, thinking, finish_reason,
             )
 
@@ -716,14 +754,16 @@ class LLMBaseModel(BaseModel, ABC):
                     if existing is not None:
                         return _AttemptResult(
                             parsed=existing, raw=raw, source="cache",
-                            finish_reason=finish_reason,
+                            finish_reason=finish_reason, repair=repair,
                         )
-                return _AttemptResult(parsed=parsed, raw=raw, finish_reason=finish_reason)
+                return _AttemptResult(
+                    parsed=parsed, raw=raw, finish_reason=finish_reason, repair=repair,
+                )
 
             self.llm_stats.record_parse_failure(ctx.parser_id)
             return _AttemptResult(
                 raw=raw, error=error, error_type="parse_failure",
-                finish_reason=finish_reason,
+                finish_reason=finish_reason, repair=repair,
             )
 
         except (CacheCorruptionError, CacheMiss):

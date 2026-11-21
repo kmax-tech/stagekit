@@ -14,6 +14,7 @@ from stagekit.run.artifact_manager import ArtifactManager
 from stagekit.run.context import RunContext
 from stagekit.run.tracker import RunTracker
 from stagekit.pipeline.data_store import PipelineDataStore
+from stagekit.utils.parse_diagnostics import select_parse_diagnostics
 from stagekit.utils.serialization import save_json, save_yaml, normalize_config
 
 logger = logging.getLogger(__name__)
@@ -335,31 +336,12 @@ class RunManager:
             self.tracker.log_artifact(path, artifact_path="llm_stats")
 
     def save_parse_diagnostics(self, stage_name: str, parse_diagnostics):
+        """Write the stage's selected diagnostics to diagnostics/parse/<stage>.jsonl.
 
-        # --------------------------------------------------
-        # GLOBAL ON/OFF SWITCH
-        # --------------------------------------------------
-        if not self.cfg.meta.store_parse_diagnostics:
-            return
-
-        if not parse_diagnostics:
-            return
-
-        # ------------------------------------
-        # STORAGE POLICY (filter -> cap)
-        # ------------------------------------
-        if self.cfg.meta.store_only_failed_parses:
-            parse_diagnostics = [
-                d for d in parse_diagnostics if d.parsed_output is None
-            ]
-
-        if not parse_diagnostics:
-            return
-
-        max_diags = self.cfg.meta.max_parse_diagnostics_per_stage
-        if max_diags is not None:
-            parse_diagnostics = parse_diagnostics[:max_diags]
-
+        Which ones: ``select_parse_diagnostics`` — every repaired answer,
+        the others as the meta switches say. Nothing selected, no file.
+        """
+        parse_diagnostics = select_parse_diagnostics(parse_diagnostics, self.cfg.meta)
         if not parse_diagnostics:
             return
 
