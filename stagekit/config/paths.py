@@ -96,9 +96,7 @@ def reset_project_root() -> None:
     """Forget the fixed project root: the next lookup reads the variable and
     the working directory again.
 
-    The one way to change the project within a process (and between tests);
-    ``find_project_root.cache_clear()``, the name of the earlier cache, is
-    the same call.
+    The one way to change the project within a process (and between tests).
     Only the root is forgotten: what was read under the old root — the
     project's ``.env`` in the environment, registered prompts, loaded
     topics, ``run.utils.config_topics`` — stays. Call ``load_project_env()``
@@ -110,12 +108,6 @@ def reset_project_root() -> None:
     """
     global _fixed
     _fixed = None
-
-
-# The name functools.cache gave the reset; topic repos' tests call it
-# (fallacy-detection tests/test_data_loader.py). Functions take attributes,
-# the type checker does not know this one.
-find_project_root.cache_clear = reset_project_root  # type: ignore[attr-defined]
 
 
 def _look_up_root(named: str | None) -> Path:

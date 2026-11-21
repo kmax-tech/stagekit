@@ -177,14 +177,3 @@ def test_a_variable_naming_no_project_after_the_root_was_fixed_is_a_change(fresh
     with pytest.raises(paths.ProjectRootChangedError, match="holds no config/config.yaml"):
         paths.load_project_env()
 
-
-def test_cache_clear_still_forgets_the_root(fresh, monkeypatch):
-    """Callers in topic repos reset with find_project_root.cache_clear()
-    (fallacy-detection tests/test_data_loader.py)."""
-    first = make_project(fresh / "first")
-    second = make_project(fresh / "second")
-    monkeypatch.setenv(paths.ENV_VAR, str(first))
-    paths.find_project_root()
-    monkeypatch.setenv(paths.ENV_VAR, str(second))
-    paths.find_project_root.cache_clear()
-    assert paths.find_project_root() == second.resolve()
