@@ -29,9 +29,9 @@ def project(monkeypatch, tmp_path):
     elsewhere.mkdir()
     monkeypatch.setenv(paths.ENV_VAR, str(root))
     monkeypatch.chdir(elsewhere)
-    paths.find_project_root.cache_clear()
+    paths.reset_project_root()
     yield root.resolve()
-    paths.find_project_root.cache_clear()
+    paths.reset_project_root()
 
 
 def test_a_relative_path_is_below_the_root(project):
@@ -46,12 +46,12 @@ def test_an_absolute_path_stays(tmp_path):
 def test_without_a_project_a_relative_path_is_refused(monkeypatch, tmp_path):
     monkeypatch.delenv(paths.ENV_VAR, raising=False)
     monkeypatch.chdir(tmp_path)
-    paths.find_project_root.cache_clear()
+    paths.reset_project_root()
     try:
         with pytest.raises(paths.ProjectRootError):
             paths.project_path("data/x.jsonl")
     finally:
-        paths.find_project_root.cache_clear()
+        paths.reset_project_root()
 
 
 def test_the_llm_cache_lives_below_the_root(project):

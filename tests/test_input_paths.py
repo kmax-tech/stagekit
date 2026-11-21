@@ -37,9 +37,9 @@ def project(monkeypatch, tmp_path):
     elsewhere.mkdir()
     monkeypatch.setenv(paths.ENV_VAR, str(root))
     monkeypatch.chdir(elsewhere)
-    paths.find_project_root.cache_clear()
+    paths.reset_project_root()
     yield root
-    paths.find_project_root.cache_clear()
+    paths.reset_project_root()
 
 
 class _Join(PipelineStage):
@@ -113,10 +113,10 @@ def test_an_inherited_root_names_the_file_stagekit_reads_not_the_working_copys(m
     copy = _make_project(tmp_path / "copy")
     monkeypatch.chdir(copy)
     monkeypatch.setenv(paths.ENV_VAR, str(main))
-    paths.find_project_root.cache_clear()
+    paths.reset_project_root()
     try:
         cfg = AppConfig(data=DataConfig(mode="file", file_path="data/topics.jsonl"))
         assert config_input_paths(cfg) == {"data.file_path": main / "data" / "topics.jsonl"}
         assert paths.project_path(cfg.data.file_path) == main / "data" / "topics.jsonl"
     finally:
-        paths.find_project_root.cache_clear()
+        paths.reset_project_root()

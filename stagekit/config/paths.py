@@ -5,7 +5,9 @@ The project root is the directory named by the environment variable
 parents that holds ``config/config.yaml`` — exactly one: with two on the
 way up (an experiment area with its own config directory needs a
 ``config.yaml``, stagekit/run/utils.py) the search does not guess, the
-variable must name the root. It is looked up on first use
+variable must name the root. The root, once found, stays for the process:
+a later change of the variable raises, ``reset_project_root`` starts a new
+project context. It is looked up on first use
 of a name below (``PROJECT_ROOT``, ``CONFIG_DIR``,
 ``EXPERIMENTS_CONFIG_DIR``, ``PINS_FILE``), so stagekit imports outside a
 project; using one of these names there raises ``ProjectRootError``.
@@ -15,7 +17,6 @@ stage's declared path keys) means a path below that root, wherever the run
 was started (``project_path``).
 """
 
-import functools
 import os
 from pathlib import Path
 
@@ -30,16 +31,61 @@ class ProjectRootError(RuntimeError):
     finds no config/config.yaml, or several."""
 
 
-@functools.cache
+#: (the variable's value when the root was fixed, None if unset; the root),
+#: None before the first lookup and after ``reset_project_root``.
+_fixed: tuple[str | None, Path] | None = None
+
+
 def find_project_root() -> Path:
     """The project root, by ``STAGEKIT_PROJECT_ROOT`` or by search from the working directory.
+
+    The first lookup fixes the root for the process; later lookups return
+    it while the variable keeps the value it had then. A changed variable
+    (set, unset or another value) raises instead of being ignored: the
+    configs, data and ``.env`` read so far came from the fixed root.
+    ``reset_project_root`` starts a new project context.
 
     Raises:
         ProjectRootError: If the variable names a directory without
             ``config/config.yaml``, or it is unset and the working directory
-            and its parents hold none, or more than one.
+            and its parents hold none, or more than one; or the variable
+            changed after the root was fixed.
     """
-    named = os.environ.get(ENV_VAR)
+    global _fixed
+    named = os.environ.get(ENV_VAR) or None
+    if _fixed is not None:
+        fixed_named, root = _fixed
+        if named != fixed_named:
+            raise ProjectRootError(
+                f"{ENV_VAR} changed from {fixed_named!r} to {named!r} after the project root "
+                f"was fixed at {root}; call reset_project_root() to start a new project context"
+            )
+        return root
+    root = _look_up_root(named)
+    _fixed = (named, root)
+    return root
+
+
+def reset_project_root() -> None:
+    """Forget the fixed project root: the next lookup reads the variable and
+    the working directory again.
+
+    The one way to change the project within a process (and between tests).
+    Only the root is forgotten: what was read under the old root — the
+    project's ``.env`` in the environment, registered prompts, loaded
+    topics, ``run.utils.config_topics`` — stays.
+
+    Side effects:
+        Clears the module's fixed root.
+    """
+    global _fixed
+    _fixed = None
+
+
+def _look_up_root(named: str | None) -> Path:
+    """The root the variable's value *named* names, else the one the search
+    from the working directory finds. Raises ``ProjectRootError`` as
+    ``find_project_root`` documents."""
     if named:
         root = Path(named).resolve()
         if not (root / MARKER).is_file():

@@ -14,11 +14,11 @@ from stagekit.config import paths
 
 @pytest.fixture()
 def fresh(monkeypatch, tmp_path):
-    """No variable, an empty lookup cache, the cache emptied again afterwards."""
+    """No variable, no fixed root, the root forgotten again afterwards."""
     monkeypatch.delenv(paths.ENV_VAR, raising=False)
-    paths.find_project_root.cache_clear()
+    paths.reset_project_root()
     yield tmp_path
-    paths.find_project_root.cache_clear()
+    paths.reset_project_root()
 
 
 def make_project(root):
@@ -48,7 +48,7 @@ def test_two_config_yaml_on_the_way_up_are_refused(fresh, monkeypatch):
     with pytest.raises(paths.ProjectRootError, match=f"ambiguous project root: .* set {paths.ENV_VAR}"):
         paths.find_project_root()
     monkeypatch.setenv(paths.ENV_VAR, str(outer))
-    paths.find_project_root.cache_clear()
+    paths.reset_project_root()
     assert paths.find_project_root() == outer.resolve()
 
 
@@ -100,6 +100,49 @@ def test_the_env_follows_the_variable(fresh, monkeypatch):
 def test_no_project_or_no_env_loads_nothing(fresh, monkeypatch):
     monkeypatch.chdir(fresh)
     assert paths.load_project_env() is None
-    paths.find_project_root.cache_clear()
+    paths.reset_project_root()
     monkeypatch.chdir(make_project(fresh / "bare"))
     assert paths.load_project_env() is None
+
+
+def test_a_variable_changed_after_the_root_was_fixed_is_refused(fresh, monkeypatch):
+    """Case (b) of the two-stage trial (2026-11-21): the variable set after
+    the root was fixed did not take effect, the old root stayed silently."""
+    first = make_project(fresh / "first")
+    second = make_project(fresh / "second")
+    monkeypatch.setenv(paths.ENV_VAR, str(first))
+    assert paths.find_project_root() == first.resolve()
+    monkeypatch.setenv(paths.ENV_VAR, str(second))
+    changed = f"{paths.ENV_VAR} changed .*first.* to .*second.*reset_project_root"
+    with pytest.raises(paths.ProjectRootError, match=changed):
+        paths.find_project_root()
+    with pytest.raises(paths.ProjectRootError):
+        paths.project_path("data/x.jsonl")
+
+
+def test_a_variable_set_after_a_search_fixed_the_root_is_refused(fresh, monkeypatch):
+    searched = make_project(fresh / "searched")
+    monkeypatch.chdir(searched)
+    assert paths.find_project_root() == searched.resolve()
+    monkeypatch.setenv(paths.ENV_VAR, str(make_project(fresh / "named")))
+    with pytest.raises(paths.ProjectRootError, match=f"{paths.ENV_VAR} changed from None"):
+        paths.find_project_root()
+
+
+def test_an_unchanged_variable_keeps_the_root(fresh, monkeypatch):
+    named = make_project(fresh / "named")
+    monkeypatch.setenv(paths.ENV_VAR, str(named))
+    monkeypatch.chdir(make_project(fresh / "here"))
+    assert paths.find_project_root() == named.resolve()
+    assert paths.find_project_root() == named.resolve()
+
+
+def test_reset_starts_a_new_project_context(fresh, monkeypatch):
+    first = make_project(fresh / "first")
+    second = make_project(fresh / "second")
+    monkeypatch.setenv(paths.ENV_VAR, str(first))
+    assert paths.find_project_root() == first.resolve()
+    monkeypatch.setenv(paths.ENV_VAR, str(second))
+    paths.reset_project_root()
+    assert paths.find_project_root() == second.resolve()
+    assert paths.project_path("data/x.jsonl") == second.resolve() / "data" / "x.jsonl"
