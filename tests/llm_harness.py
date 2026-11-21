@@ -70,7 +70,7 @@ class FakeParser:
         fields: Optional[dict] = None,
         entry_meta: Optional[dict] = None,
         template_str: Optional[str] = None,
-        repair: bool = True,
+        already_repaired: bool = False,
     ) -> Optional[dict]:
         """Return the parsed result per the script.
 

@@ -38,8 +38,17 @@ REPAIR_KINDS = (
 
 
 class AnswerRefusedError(ValueError):
-    """The repair is off (``meta.repair_answers: false``) and the answer is
-    not usable as the model returned it."""
+    """The repair is off (``meta.repair_answers: false``) and the repair
+    would have changed the answer — it may be broken JSON, or valid JSON a
+    schema would coerce.
+
+    Attributes:
+        kinds: The changes the repair would have made (``REPAIR_KINDS``).
+    """
+
+    def __init__(self, message: str, kinds: tuple[str, ...]) -> None:
+        super().__init__(message)
+        self.kinds = kinds
 
 
 def refusal_message(raw: str, repair: AnswerRepair) -> str:
@@ -48,9 +57,9 @@ def refusal_message(raw: str, repair: AnswerRepair) -> str:
     (its first 300 characters)."""
     shown = raw if len(raw) <= 300 else raw[:300] + f"... ({len(raw)} characters)"
     return (
-        f"answer not usable as returned ({', '.join(repair.kinds)}); repair is "
-        f"off (meta.repair_answers: false in the config's meta section), so it "
-        f"is refused, not repaired. Answer: {shown!r}"
+        f"the repair would change this answer ({', '.join(repair.kinds)}); "
+        f"repair is off (meta.repair_answers: false in the config's meta "
+        f"section), so the answer is refused, not repaired. Answer: {shown!r}"
     )
 
 
@@ -61,9 +70,11 @@ class AnswerRepair:
     Attributes:
         text: The text ``parse()`` reads: the repaired answer, or the raw
             answer when the repair is off.
-        repaired: True when ``text`` carries another value than the raw
-            answer. Valid JSON that the repair only re-spaced is not
-            repaired; a schema that coerced a type or filled a default is.
+        repaired: True when ``text`` differs from the raw answer by the
+            rule of ``describe_repair`` (compared after stripping
+            surrounding whitespace). Valid JSON that the repair only
+            re-spaced is not repaired; a schema that coerced a type or
+            filled a default is.
         kinds: Which changes were seen (``REPAIR_KINDS``), in that order;
             empty when not repaired.
         enabled: Whether the repair ran (``meta.repair_answers``).
@@ -84,8 +95,7 @@ def describe_repair(raw: str, text: str) -> AnswerRepair:
     key order are no repair, while ``true`` against ``1`` or ``"3"``
     against ``3`` is. The one normalisation before the comparison is the
     caller's: ``LLMBaseModel`` strips surrounding whitespace from the
-    answer it hands over; the raw answer it stores keeps it. That
-    ``repair_json`` ran decides nothing.
+    answer it hands over; the raw answer it stores keeps it.
 
     Args:
         raw: The answer as the parser received it.

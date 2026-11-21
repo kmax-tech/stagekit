@@ -201,10 +201,11 @@ class LLMCallResult:
     # none, on a cache hit, and when no answer came back.
     finish_reason: str = FINISH_REASON_UNKNOWN
     # What the repair did to raw_response before the parser read it
-    # (stagekit.parsers.repair). None on a cache hit (the cache stores the
-    # parsed value only) and when the repair itself raised. A record, not a
-    # verdict: whether a repaired answer enters a number is the
-    # experiment's evaluation rule; stagekit counts it like any other.
+    # (stagekit.parsers.repair). None on a cache hit and a lost cache race
+    # (the value is another call's), when the repair raised, and when it
+    # refused the answer (meta.repair_answers off; error names why). A
+    # record, not a verdict: whether a repaired answer enters a number is
+    # the experiment's evaluation rule; stagekit counts it like any other.
     repair: Optional[AnswerRepair] = None
 
     @staticmethod
@@ -601,11 +602,12 @@ class LLMBaseModel(BaseModel, ABC):
 
         Returns:
             (parsed_result, error_string, repair); repair is None when the
-            repair itself raised.
+            repair raised or refused the answer (repair off).
         """
         parsed = None
         error = None
         repair = None
+        refused_kinds: list[str] = []
 
         assert ctx.parser is not None  # guaranteed by _execute_llm_call
         assert self.meta_cfg is not None  # guaranteed by _execute_llm_call
@@ -625,9 +627,10 @@ class LLMBaseModel(BaseModel, ABC):
                     "attempt": attempt,
                 },
                 template_str=ctx.template_str,
-                repair=False,
+                already_repaired=True,
             )
         except AnswerRefusedError as e:
+            refused_kinds = list(e.kinds)
             error = (
                 f"item {ctx.item_id} (parser {ctx.parser_id}, attempt "
                 f"{attempt}): {e}"
@@ -655,7 +658,7 @@ class LLMBaseModel(BaseModel, ABC):
                     finish_reason=finish_reason,
                     parsed_text=None if repair is None else repair.text,
                     repaired=repaired,
-                    repair_kinds=[] if repair is None else list(repair.kinds),
+                    repair_kinds=refused_kinds if repair is None else list(repair.kinds),
                     repair_enabled=self.meta_cfg.repair_answers,
                 ),
             )
@@ -762,7 +765,7 @@ class LLMBaseModel(BaseModel, ABC):
                     if existing is not None:
                         return _AttemptResult(
                             parsed=existing, raw=raw, source="cache",
-                            finish_reason=finish_reason, repair=repair,
+                            finish_reason=finish_reason,
                         )
                 return _AttemptResult(
                     parsed=parsed, raw=raw, finish_reason=finish_reason, repair=repair,

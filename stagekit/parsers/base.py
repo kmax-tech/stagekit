@@ -194,7 +194,7 @@ class BaseResponseParser:
         if enabled:
             return repair
         if repair.repaired:
-            raise AnswerRefusedError(refusal_message(response_str, repair))
+            raise AnswerRefusedError(refusal_message(response_str, repair), repair.kinds)
         return AnswerRepair(text=response_str, repaired=False, kinds=(), enabled=False)
 
     # ============================================================
@@ -218,16 +218,18 @@ class BaseResponseParser:
         fields: Optional[Dict[str, Any]] = None,
         entry_meta: Optional[Dict[str, Any]] = None,
         template_str: Optional[str] = None,
-        repair: bool = True,
+        already_repaired: bool = False,
     ) -> Optional[Any]:
         """Repair, parse, gate (OUTPUT_REQUIRED, template echo), log failures.
 
         Args:
-            repair: Run ``repair_answer`` first. False parses
-                *response_str* as it is: ``LLMBaseModel`` calls
-                ``repair_answer`` itself (to record the repair, or to refuse
-                an answer when ``meta.repair_answers`` is off) and hands
-                over its text.
+            already_repaired: True parses *response_str* as it is:
+                ``LLMBaseModel`` calls ``repair_answer`` itself (to record
+                the repair, or to refuse an answer when
+                ``meta.repair_answers`` is off) and hands over its text.
+                False (the default) repairs first, always: a direct caller
+                is not bound by ``meta.repair_answers``; only
+                ``LLMBaseModel`` reads it.
 
         Returns:
             The parsed result, or None on any rejection. (This used to
@@ -235,7 +237,7 @@ class BaseResponseParser:
             never set and reported a fallback mechanism that does not
             exist — audit C3.)
         """
-        if repair:
+        if not already_repaired:
             response_str = self.repair_answer(response_str, enabled=True).text
 
         try:

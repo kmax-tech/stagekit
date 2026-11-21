@@ -26,13 +26,16 @@ class ParseDiagnostics:
     #: at the token limit); "unknown" when the backend reports none.
     finish_reason: str = "unknown"
 
-    #: The text the parser read: the repaired answer, or raw_response when
-    #: the repair was off (stagekit.parsers.repair). None when the repair
-    #: itself raised.
+    #: The text the parser read: the repaired answer, or the stripped
+    #: raw_response when the repair was off (stagekit.parsers.repair). None
+    #: when the repair raised or refused the answer.
     parsed_text: Optional[str] = None
-    #: Whether parsed_text carries another value than raw_response.
+    #: Whether parsed_text differs from raw_response by the rule of
+    #: stagekit.parsers.repair.describe_repair (after stripping whitespace).
     repaired: bool = False
-    #: Which changes the repair made (stagekit.parsers.repair.REPAIR_KINDS).
+    #: Which changes the repair made (stagekit.parsers.repair.REPAIR_KINDS);
+    #: for an answer refused with the repair off, the changes it would have
+    #: made (repaired is then False, parsed_text None, error says refused).
     repair_kinds: List[str] = field(default_factory=list)
     #: Whether the repair was on (meta.repair_answers).
     repair_enabled: bool = True

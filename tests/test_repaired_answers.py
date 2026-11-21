@@ -281,7 +281,7 @@ class TestRepairOff:
         with pytest.raises(AnswerRefusedError) as exc:
             RankingParser().repair_answer(TRUNCATED, enabled=False)
         message = str(exc.value)
-        assert "not usable as returned" in message
+        assert "the repair would change this answer" in message
         assert "ends_open" in message
         assert "meta.repair_answers" in message
         assert TRUNCATED in message
@@ -300,6 +300,7 @@ class TestRepairOff:
         assert result.raw_response == TRUNCATED
         (diag,) = _diagnostics(model)
         assert diag.parsed_output is None and diag.repair_enabled is False
+        assert (diag.repaired, diag.repair_kinds, diag.parsed_text) == (False, ["ends_open"], None)
         assert model.llm_stats.summary()["parse_failure"] == 1
 
     def test_a_valid_answer_works_unchanged(self):
