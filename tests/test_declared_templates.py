@@ -95,45 +95,28 @@ def test_the_stage_llm_task_template_counts_as_declared(tmp_path):
     assert model.sent == ["task_template"]
 
 
-# --- the global llm_task counts only where a stage sends it -------------------
-
-class _SingleStep(PipelineStage):
-    """A single-step LLM stage: it sends the model's template, the llm_task's."""
-
-    requires_model = True
-
+# --- the instrument snapshot is left as it was -------------------------------
 
 class _Counter(PipelineStage):
     """A stage without a model."""
 
 
-def _snapshot_prompts(monkeypatch, stages: list[dict]) -> dict:
+def test_the_snapshot_still_counts_a_global_llm_task_no_stage_sends(monkeypatch):
+    """The snapshot feeds the frozen repro hash formulas (a stored config
+    without a snapshot is hashed with a live one): dropping an unsent global
+    llm_task from it would change formula 2 and 3 hashes. That needs a new
+    formula version; until then the global template counts, which is
+    stricter than the templates sent, not looser."""
     from stagekit.analysis.repro_hash import instrument_snapshot
     from stagekit.pipeline import registry as stage_registry
 
     reg = LazyRegistry("stage", {})
-    for name, cls in (("rank", _Rank), ("single", _SingleStep), ("count", _Counter)):
-        reg.register(name)(cls)
+    reg.register("rank")(_Rank)
+    reg.register("count")(_Counter)
     monkeypatch.setattr(stage_registry, "STAGE_REGISTRY", reg)
     cfg = {
         "topics": [],
         "llm_task": {"task_name": "g", "template": "task_template", "parser": "echo"},
-        "pipeline": {"stages": stages},
+        "pipeline": {"stages": [{"name": "rank"}, {"name": "count"}]},
     }
-    return instrument_snapshot(cfg).get("prompts", {})
-
-
-def test_a_global_llm_task_no_stage_sends_is_not_a_used_template(monkeypatch):
-    prompts = _snapshot_prompts(monkeypatch, [{"name": "rank"}, {"name": "count"}])
-    assert sorted(prompts) == ["rank"]
-
-
-def test_a_global_llm_task_a_single_step_stage_sends_is_a_used_template(monkeypatch):
-    prompts = _snapshot_prompts(monkeypatch, [{"name": "rank"}, {"name": "single"}])
-    assert sorted(prompts) == ["rank", "task_template"]
-
-
-def test_a_global_llm_task_beside_an_unknown_stage_counts(monkeypatch):
-    """The snapshot cannot show an unknown stage leaves the global task unused."""
-    prompts = _snapshot_prompts(monkeypatch, [{"name": "renamed_since"}])
-    assert sorted(prompts) == ["task_template"]
+    assert sorted(instrument_snapshot(cfg)["prompts"]) == ["rank", "task_template"]

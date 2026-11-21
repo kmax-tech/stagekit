@@ -123,8 +123,7 @@ def instrument_snapshot(cfg_dict: dict) -> dict:
     Resolution per stage: the stage class's ``uses_prompts`` /
     ``uses_parsers`` declarations, plus the template/parser of a stage's
     ``llm_task`` (loaded from config/llm_task/) and of the global
-    ``llm_task`` fallback when a stage sends it (``_sends_global_llm_task``;
-    a global task no stage sends is no used template). Returns ``{"prompts": {name: version},
+    ``llm_task`` fallback. Returns ``{"prompts": {name: version},
     "parsers": {name: cache_id}}``, or ``{}`` for a pipeline without any
     — so model-free pipelines keep the hash they always had.
     """
@@ -169,7 +168,6 @@ def instrument_snapshot(cfg_dict: dict) -> dict:
         parser = task.get("parser") if isinstance(task, dict) else task.parser
         add([template] if template else [], [parser] if parser else [])
 
-    global_task_used = False
     for stage in cfg_dict.get("pipeline", {}).get("stages", []) or []:
         stage_type = stage.get("stage_type") or stage.get("name")
         try:
@@ -182,10 +180,7 @@ def instrument_snapshot(cfg_dict: dict) -> dict:
                 add_task(load_named_config(stage["llm_task"], subdir="llm_task", cls=LLMConfig))
             except FileNotFoundError:
                 prompts[f"llm_task:{stage['llm_task']}"] = "unregistered"
-        elif _sends_global_llm_task(cls):  # a single-step LLM stage, or an unknown class
-            global_task_used = True
-    if global_task_used:
-        add_task(cfg_dict.get("llm_task"))
+    add_task(cfg_dict.get("llm_task"))
 
     snap: dict = {}
     if prompts:
@@ -193,22 +188,6 @@ def instrument_snapshot(cfg_dict: dict) -> dict:
     if parsers:
         snap["parsers"] = dict(sorted(parsers.items()))
     return snap
-
-
-def _sends_global_llm_task(cls) -> bool:
-    """Whether a stage of class *cls* without an ``llm_task`` of its own sends
-    the global ``llm_task``'s template.
-
-    A single-step LLM stage (``requires_model``, not ``manages_own_prompts``)
-    sends the model's template, and the executor builds its model with the
-    global task (``PipelineExecutor.get_model_for_stage``). A workflow stage
-    sends only its declared templates (``LLMWorkflowStage.run_llm_step``), a
-    stage without a model none. A class the registry does not know (None)
-    counts: the snapshot cannot show it leaves the global task unused.
-    """
-    if cls is None:
-        return True
-    return bool(getattr(cls, "requires_model", False)) and not getattr(cls, "manages_own_prompts", False)
 
 
 def _build_canonical_v2(cfg_dict: dict) -> dict:
