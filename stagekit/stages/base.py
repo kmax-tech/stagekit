@@ -105,8 +105,9 @@ class PipelineStage:
     # only — YAML-path stages get theirs from llm_task config), so
     # `uses_prompts`/`uses_parsers` + YAML llm_task refs cover the full
     # prompt/parser surface for audits, preflight and instrument_snapshot.
-    # `uses_prompts` is binding: LLMWorkflowStage.run_llm_step refuses a
-    # template outside it (and the stage's own llm_task template).
+    # For workflow stages `uses_prompts` is binding: LLMWorkflowStage.run_llm_step
+    # refuses a template outside it and the stage's own llm_task template.
+    # A single-step stage sends its llm_task template and is not checked here;
     # `uses_parsers` is not enforced.
     uses_prompts: List[str] = []
     uses_parsers: List[str] = []
@@ -761,8 +762,9 @@ class LLMWorkflowStage(PipelineStage):
         if prompt not in declared:
             own = _stage_llm_task_template(ctx.stage_cfg)
             problem = (
-                f"template '{prompt}' is not declared: uses_prompts={sorted(type(self).uses_prompts)}, "
-                f"llm_task template={own!r}"
+                f"template '{prompt}' is not declared: neither in the class's "
+                f"uses_prompts={sorted(type(self).uses_prompts)} nor the stage's own "
+                f"llm_task template ({own!r}); add it to uses_prompts"
             )
             raise StageValidationError(stage_name, [problem])
         template = get_prompt(prompt)

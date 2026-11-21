@@ -63,7 +63,7 @@ def test_dataset_mode_reads_the_dataset_and_the_split_file(project):
     cfg = AppConfig(data=DataConfig(dataset_path="data/d.jsonl", split_id="s1", split_dir="splits"))
     assert config_input_paths(cfg) == {
         "data.dataset_path": project / "data" / "d.jsonl",
-        "data.split_dir": project / "splits" / "s1.json",
+        "data.split_id": project / "splits" / "s1.json",
     }
 
 

@@ -182,7 +182,7 @@ def instrument_snapshot(cfg_dict: dict) -> dict:
                 add_task(load_named_config(stage["llm_task"], subdir="llm_task", cls=LLMConfig))
             except FileNotFoundError:
                 prompts[f"llm_task:{stage['llm_task']}"] = "unregistered"
-        elif _sends_global_llm_task(cls):
+        elif _sends_global_llm_task(cls):  # a single-step LLM stage, or an unknown class
             global_task_used = True
     if global_task_used:
         add_task(cfg_dict.get("llm_task"))
