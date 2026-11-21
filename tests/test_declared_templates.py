@@ -63,7 +63,7 @@ def _ctx(tmp_path, stage_cfg: PipelineStageConfig) -> StageContext:
 def test_an_undeclared_template_is_refused_before_any_call(tmp_path):
     model = _RecordingModel()
     ctx = _ctx(tmp_path, PipelineStageConfig(name="rank_stage", stage_type="rank"))
-    with pytest.raises(StageValidationError, match=r"(?s)Stage 'rank_stage'.*template 'rank_alt'.*uses_prompts"):
+    with pytest.raises(StageValidationError, match=r"(?s)Stage 'rank_stage'.*template 'rank_alt'.*uses_prompts.*global llm_task.*not allowed"):
         _Rank().run_llm_step(model, prompt="rank_alt", parser="echo", tasks=[{"item_id": "1", "x": "a"}], ctx=ctx)
     assert model.sent == []
 
@@ -74,6 +74,15 @@ def test_a_declared_template_is_sent_unchanged(tmp_path):
     results = _Rank().run_llm_step(model, prompt="rank", parser="echo", tasks=[{"item_id": "1", "x": "a"}], ctx=ctx)
     assert model.sent == ["rank"]
     assert [r.value for r in results] == [{"ok": True}]
+
+
+def test_the_global_llm_task_template_is_not_declared_for_a_stage(tmp_path):
+    model = _RecordingModel()
+    cfg = AppConfig(llm_task=LLMConfig(task_name="g", template="task_template", parser="echo"))
+    ctx = StageContext(cfg=cfg, artifacts={}, stage_cfg=PipelineStageConfig(name="rank_stage"), stage_dir=tmp_path)
+    with pytest.raises(StageValidationError, match="global llm_task's template is not allowed"):
+        _Rank().run_llm_step(model, prompt="task_template", parser="echo", tasks=[{"item_id": "1", "x": "a"}], ctx=ctx)
+    assert model.sent == []
 
 
 def test_the_stage_llm_task_template_counts_as_declared(tmp_path):

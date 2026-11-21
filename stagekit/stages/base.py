@@ -724,7 +724,8 @@ class LLMWorkflowStage(PipelineStage):
     @classmethod
     def declared_templates(cls, stage_cfg: PipelineStageConfig) -> set[str]:
         """The templates ``run_llm_step`` may send for *stage_cfg*: the class's
-        ``uses_prompts`` and the template of the stage's own ``llm_task``."""
+        ``uses_prompts`` and the template of the stage's own ``llm_task``.
+        The global ``llm_task``'s template is not among them."""
         own = _stage_llm_task_template(stage_cfg)
         return set(cls.uses_prompts) | ({own} if own else set())
 
@@ -747,13 +748,18 @@ class LLMWorkflowStage(PipelineStage):
         carry ``item_id``; template fields come from the task dicts.
 
         Raises:
-            StageValidationError: If *prompt* is neither in the class's
-                ``uses_prompts`` nor the template of the stage's own
-                ``llm_task`` — before any model call. Those are the names
+            StageValidationError: If *prompt* is not in
+                ``declared_templates`` (the class's ``uses_prompts``, the
+                stage's own ``llm_task`` template; never the global
+                ``llm_task``'s) — before this step's model call; earlier
+                steps of the stage have already run. Those are the names
                 ``instrument_snapshot`` reports as used and labkit holds
                 to the protocol; a template sent outside them would reach
                 the model unregistered.
         """
+        # Checked per step, not once at stage start: a stage computes its
+        # template names in run() from its config (a mode suffix, a
+        # variant), so they are known only here.
         from stagekit.parsers.registry import get_parser
         from stagekit.prompts.registry import get_prompt
 
@@ -764,7 +770,8 @@ class LLMWorkflowStage(PipelineStage):
             problem = (
                 f"template '{prompt}' is not declared: neither in the class's "
                 f"uses_prompts={sorted(type(self).uses_prompts)} nor the stage's own "
-                f"llm_task template ({own!r}); add it to uses_prompts"
+                f"llm_task template ({own!r}); the global llm_task's template is not "
+                f"allowed for a stage; add it to uses_prompts"
             )
             raise StageValidationError(stage_name, [problem])
         template = get_prompt(prompt)
