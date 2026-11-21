@@ -114,9 +114,9 @@ def test_a_variable_changed_after_the_root_was_fixed_is_refused(fresh, monkeypat
     assert paths.find_project_root() == first.resolve()
     monkeypatch.setenv(paths.ENV_VAR, str(second))
     changed = f"{paths.ENV_VAR} changed .*first.* to .*second.*reset_project_root"
-    with pytest.raises(paths.ProjectRootError, match=changed):
+    with pytest.raises(paths.ProjectRootChangedError, match=changed):
         paths.find_project_root()
-    with pytest.raises(paths.ProjectRootError):
+    with pytest.raises(paths.ProjectRootChangedError):
         paths.project_path("data/x.jsonl")
 
 
@@ -125,7 +125,7 @@ def test_a_variable_set_after_a_search_fixed_the_root_is_refused(fresh, monkeypa
     monkeypatch.chdir(searched)
     assert paths.find_project_root() == searched.resolve()
     monkeypatch.setenv(paths.ENV_VAR, str(make_project(fresh / "named")))
-    with pytest.raises(paths.ProjectRootError, match=f"{paths.ENV_VAR} changed from None"):
+    with pytest.raises(paths.ProjectRootChangedError, match=f"{paths.ENV_VAR} changed from None"):
         paths.find_project_root()
 
 
@@ -146,3 +146,13 @@ def test_reset_starts_a_new_project_context(fresh, monkeypatch):
     paths.reset_project_root()
     assert paths.find_project_root() == second.resolve()
     assert paths.project_path("data/x.jsonl") == second.resolve() / "data" / "x.jsonl"
+
+
+def test_a_changed_variable_is_not_taken_for_no_project_by_the_env_loader(fresh, monkeypatch):
+    """load_project_env returns None outside a project; a changed variable
+    is no such case and must reach the caller."""
+    monkeypatch.setenv(paths.ENV_VAR, str(make_project(fresh / "first")))
+    paths.find_project_root()
+    monkeypatch.setenv(paths.ENV_VAR, str(make_project(fresh / "second")))
+    with pytest.raises(paths.ProjectRootChangedError):
+        paths.load_project_env()

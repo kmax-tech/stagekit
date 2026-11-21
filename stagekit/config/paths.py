@@ -31,6 +31,13 @@ class ProjectRootError(RuntimeError):
     finds no config/config.yaml, or several."""
 
 
+class ProjectRootChangedError(RuntimeError):
+    """``STAGEKIT_PROJECT_ROOT`` changed after the project root was fixed.
+
+    Not a ``ProjectRootError``: code that treats "no project" as allowed
+    (``load_project_env``) must not take a changed variable for it."""
+
+
 #: (the variable's value when the root was fixed, None if unset; the root),
 #: None before the first lookup and after ``reset_project_root``.
 _fixed: tuple[str | None, Path] | None = None
@@ -40,23 +47,25 @@ def find_project_root() -> Path:
     """The project root, by ``STAGEKIT_PROJECT_ROOT`` or by search from the working directory.
 
     The first lookup fixes the root for the process; later lookups return
-    it while the variable keeps the value it had then. A changed variable
-    (set, unset or another value) raises instead of being ignored: the
+    it while the variable keeps the value it had then (an empty variable
+    counts as unset). A changed variable (set, unset or another value)
+    raises instead of being ignored: the
     configs, data and ``.env`` read so far came from the fixed root.
     ``reset_project_root`` starts a new project context.
 
     Raises:
         ProjectRootError: If the variable names a directory without
             ``config/config.yaml``, or it is unset and the working directory
-            and its parents hold none, or more than one; or the variable
-            changed after the root was fixed.
+            and its parents hold none, or more than one.
+        ProjectRootChangedError: If the variable changed after the root
+            was fixed.
     """
     global _fixed
     named = os.environ.get(ENV_VAR) or None
     if _fixed is not None:
         fixed_named, root = _fixed
         if named != fixed_named:
-            raise ProjectRootError(
+            raise ProjectRootChangedError(
                 f"{ENV_VAR} changed from {fixed_named!r} to {named!r} after the project root "
                 f"was fixed at {root}; call reset_project_root() to start a new project context"
             )

@@ -19,12 +19,14 @@ from stagekit.config.paths import project_path
 def config_input_paths(cfg: AppConfig) -> dict[str, Path]:
     """The input files *cfg* makes stagekit read, by the config key that names each.
 
+    A key names the setting that selects the file; the value is the file.
+
     - ``data.mode == "file"``: ``data.file_path`` (main_pipeline loads it).
     - ``data.mode == "dataset"``: ``data.dataset_path`` (the topic's data
       loader reads it; resolved as preflight resolves it) and, unless
       ``data.split_id`` is ``no_split``, the split file
       ``<data.split_dir>/<data.split_id>.json`` under the key
-      ``data.split_dir`` (``load_dataset``).
+      ``data.split_id`` (``load_dataset``).
     - ``data.mode == "none"``: no data file.
     - Each stage's declared input path keys (``input_path_keys``) present
       in its ``config_override``, under ``pipeline.stages.<name>.<key>`` —
@@ -41,6 +43,8 @@ def config_input_paths(cfg: AppConfig) -> dict[str, Path]:
             ``data.file_path``, dataset mode without ``data.split_id``, or a
             stage whose type the stage registry does not know.
         ProjectRootError: For a relative path when there is no project root.
+        ProjectRootChangedError: If ``STAGEKIT_PROJECT_ROOT`` changed after
+            the root was fixed.
     """
     found: dict[str, Path] = {}
     data = cfg.data
@@ -53,7 +57,7 @@ def config_input_paths(cfg: AppConfig) -> dict[str, Path]:
             raise ValueError("data.mode 'dataset' requires data.split_id ('no_split' for none)")
         found["data.dataset_path"] = project_path(data.dataset_path)
         if data.split_id != "no_split":
-            found["data.split_dir"] = project_path(data.split_dir) / f"{data.split_id}.json"
+            found["data.split_id"] = project_path(data.split_dir) / f"{data.split_id}.json"
     elif data.mode != "none":
         raise ValueError(f"data.mode {data.mode!r} is none of 'dataset', 'file', 'none'")
 
