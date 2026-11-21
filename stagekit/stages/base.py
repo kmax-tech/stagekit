@@ -106,7 +106,8 @@ class PipelineStage:
     # `uses_prompts`/`uses_parsers` + YAML llm_task refs cover the full
     # prompt/parser surface for audits, preflight and instrument_snapshot.
     # For workflow stages `uses_prompts` is binding: LLMWorkflowStage.run_llm_step
-    # refuses a template outside it and the stage's own llm_task template.
+    # refuses a template outside it and the stage's own llm_task template,
+    # at the step that would send it (not before the pipeline starts).
     # A single-step stage sends its llm_task template and is not checked here;
     # `uses_parsers` is not enforced.
     uses_prompts: List[str] = []
@@ -751,11 +752,13 @@ class LLMWorkflowStage(PipelineStage):
             StageValidationError: If *prompt* is not in
                 ``declared_templates`` (the class's ``uses_prompts``, the
                 stage's own ``llm_task`` template; never the global
-                ``llm_task``'s) — before this step's model call; earlier
-                steps of the stage have already run. Those are the names
-                ``instrument_snapshot`` reports as used and labkit holds
-                to the protocol; a template sent outside them would reach
-                the model unregistered.
+                ``llm_task``'s). The check runs here, right before this
+                template would be sent. It is no check of the pipeline in
+                advance: earlier steps of this stage and earlier stages
+                have already run and may have used model answers. The
+                declared names are the ones ``instrument_snapshot`` reports
+                and labkit's registration check holds to the protocol; a
+                template outside them would reach the model unchecked.
         """
         # Checked per step, not once at stage start: a stage computes its
         # template names in run() from its config (a mode suffix, a
@@ -771,7 +774,8 @@ class LLMWorkflowStage(PipelineStage):
                 f"template '{prompt}' is not declared: neither in the class's "
                 f"uses_prompts={sorted(type(self).uses_prompts)} nor the stage's own "
                 f"llm_task template ({own!r}); the global llm_task's template is not "
-                f"allowed for a stage; add it to uses_prompts"
+                f"allowed for a stage; add it to uses_prompts. Checked before this "
+                f"template is sent, not in advance: earlier steps and stages have already run"
             )
             raise StageValidationError(stage_name, [problem])
         template = get_prompt(prompt)
