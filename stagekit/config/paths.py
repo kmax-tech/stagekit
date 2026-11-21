@@ -6,8 +6,11 @@ parents that holds ``config/config.yaml`` — exactly one: with two on the
 way up (an experiment area with its own config directory needs a
 ``config.yaml``, stagekit/run/utils.py) the search does not guess, the
 variable must name the root. The root, once found, stays for the process:
-a later change of the variable raises, ``reset_project_root`` starts a new
-project context. It is looked up on first use
+a later change of the variable raises ``ProjectRootChangedError`` at the
+next lookup — also from ``load_project_env``, which the first import of
+``stagekit.main_pipeline`` calls, so that import raises after such a
+change — and ``reset_project_root`` starts a new project context. It is
+looked up on first use
 of a name below (``PROJECT_ROOT``, ``CONFIG_DIR``,
 ``EXPERIMENTS_CONFIG_DIR``, ``PINS_FILE``), so stagekit imports outside a
 project; using one of these names there raises ``ProjectRootError``.
@@ -82,7 +85,9 @@ def reset_project_root() -> None:
     The one way to change the project within a process (and between tests).
     Only the root is forgotten: what was read under the old root — the
     project's ``.env`` in the environment, registered prompts, loaded
-    topics, ``run.utils.config_topics`` — stays.
+    topics, ``run.utils.config_topics`` — stays. Call ``load_project_env()``
+    afterwards to load the new root's ``.env``; its values override, but a
+    variable only the old ``.env`` set stays in the environment.
 
     Side effects:
         Clears the module's fixed root.
@@ -124,6 +129,10 @@ def load_project_env() -> Path | None:
         The file loaded, or None when stagekit runs outside a project (no
         root — importing stagekit there is allowed) or the project has no
         ``.env``.
+
+    Raises:
+        ProjectRootChangedError: If ``STAGEKIT_PROJECT_ROOT`` changed after
+            the root was fixed — not taken for "outside a project".
     """
     try:
         root = find_project_root()
