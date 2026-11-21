@@ -61,8 +61,9 @@ class ReproducibilityTracker:
             stage.pop("model_cfg", None)
             stage.pop("llm_task_cfg", None)
 
-        # Instrument snapshot: prompt versions + parser ids the stages will
-        # use, taken now so config_used.yaml re-hashes identically later.
+        # Instrument snapshot: prompt versions + parser ids the stages may
+        # use (plus a global llm_task even if unused; instrument_snapshot),
+        # taken now so config_used.yaml re-hashes identically later.
         cfg_dict["instrument"] = instrument_snapshot(cfg_dict)
 
         return cfg_dict

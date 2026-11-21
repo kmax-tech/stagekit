@@ -1,8 +1,8 @@
 """A workflow stage sends only templates it declared, so every sent template is in the snapshot.
 
-``instrument_snapshot`` (stagekit/analysis/repro_hash.py) reports a stage's
+``instrument_snapshot`` (stagekit/analysis/repro_hash.py) lists a stage's
 ``uses_prompts``, its ``llm_task`` template and the global ``llm_task``'s
-template; labkit's ``require_registered_templates`` holds those to the
+template, the last even if no stage sends it (over-coverage, not use); labkit's ``require_registered_templates`` holds those to the
 protocol. The refusal comes at the step that would send the template, not
 in advance. The case it answers (twostage-argument-demo, copy,
 2026-11-21): stage 2 sent ``rank_arguments_alt`` while ``uses_prompts``

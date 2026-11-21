@@ -111,7 +111,13 @@ _EMPTY_IS_ABSENT_PIPELINE = frozenset({"derived_artifacts"})
 
 
 def instrument_snapshot(cfg_dict: dict) -> dict:
-    """Prompt versions and parser ids the pipeline's stages will run with.
+    """Prompt versions and parser ids of the templates and parsers a pipeline's stages may use.
+
+    A fingerprint for the repro hash, not a record of use: it lists the
+    templates a stage may send plus, for the frozen hash formulas, the
+    global ``llm_task``'s template even if no stage uses it. Registering
+    that one is a documented over-coverage, never evidence that it was
+    sent.
 
     The config names stages, models and datasets, but the instrument a
     stage applies is its prompt TEXT and its parser LOGIC — and those

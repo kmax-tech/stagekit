@@ -756,9 +756,11 @@ class LLMWorkflowStage(PipelineStage):
                 template would be sent. It is no check of the pipeline in
                 advance: earlier steps of this stage and earlier stages
                 have already run and may have used model answers. The
-                declared names are the ones ``instrument_snapshot`` reports
-                and labkit's registration check holds to the protocol; a
-                template outside them would reach the model unchecked.
+                declared names are among those ``instrument_snapshot``
+                lists (which adds a global ``llm_task``'s template even if
+                no stage uses it) and labkit's registration check holds to
+                the protocol; a template outside them would reach the model
+                unchecked.
         """
         # Checked per step, not once at stage start: a stage computes its
         # template names in run() from its config (a mode suffix, a
