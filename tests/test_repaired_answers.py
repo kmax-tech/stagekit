@@ -295,6 +295,7 @@ class TestRepairOff:
         result = _call(model)
         assert not result.success
         assert result.error_type == "parse_failure"
+        assert result.error is not None
         assert "item i1" in result.error and "ranking_test" in result.error
         assert "repair is off" in result.error
         assert result.raw_response == TRUNCATED
