@@ -12,7 +12,7 @@ from typing import Any, ClassVar, Dict, Optional
 from tqdm import tqdm
 
 from stagekit.config.classes import ModelConfig
-from stagekit.models.backends.backends_base import BackendContractError
+from stagekit.models.backends.backends_base import FINISH_REASON_UNKNOWN, BackendContractError
 from stagekit.models.llm_cache import CacheCorruptionError, CacheMiss
 from stagekit.models.backends.factory import (
     BACKEND_CONDITIONAL_FIELDS, BACKEND_REGISTRY, backend_consumes,
@@ -197,9 +197,9 @@ class LLMCallResult:
     error_type: Optional[str] = None
     raw_response: Optional[str] = None
     # Why the model stopped on the attempt that gave raw_response, as the
-    # backend reported it ("length": cut off); None when it reports none,
-    # and on a cache hit.
-    finish_reason: Optional[str] = None
+    # backend reported it ("length": cut off); "unknown" when it reports
+    # none, on a cache hit, and when no answer came back.
+    finish_reason: str = FINISH_REASON_UNKNOWN
     # What the repair did to raw_response before the parser read it
     # (stagekit.parsers.repair). None on a cache hit (the cache stores the
     # parsed value only) and when the repair itself raised. A record, not a
@@ -273,7 +273,7 @@ class _AttemptResult:
     error: Optional[str] = None
     error_type: Optional[str] = None
     source: str = "llm"  # "llm" or "cache" (when race lost)
-    finish_reason: Optional[str] = None
+    finish_reason: str = FINISH_REASON_UNKNOWN
     repair: Optional[AnswerRepair] = None
 
     @property
@@ -413,7 +413,7 @@ class LLMBaseModel(BaseModel, ABC):
 
         # Retry loop
         last_raw = ""
-        last_finish_reason = None
+        last_finish_reason = FINISH_REASON_UNKNOWN
         last_repair = None
         last_error = None
         last_error_type = None
@@ -580,7 +580,7 @@ class LLMBaseModel(BaseModel, ABC):
 
     def _parse_and_diagnose(
         self, ctx: _LLMCallContext, attempt: int, raw: str,
-        thinking: str = "", finish_reason: Optional[str] = None,
+        thinking: str = "", finish_reason: str = FINISH_REASON_UNKNOWN,
     ) -> tuple[Optional[Any], Optional[str], Optional[AnswerRepair]]:
         """Repair and parse raw LLM output; record its diagnostic.
 

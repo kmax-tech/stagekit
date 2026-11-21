@@ -53,9 +53,26 @@ class TestFinishReason:
         assert not result.success
         assert result.finish_reason == "length"
 
-    def test_none_when_the_backend_reports_none(self):
-        result = _call(HarnessModel(backend=FakeBackend(Answer(raw="fine"))))
-        assert result.success and result.finish_reason is None
+    def test_unknown_when_the_backend_reports_none(self):
+        model = HarnessModel(
+            model_cfg(), meta_cfg(store_parse_diagnostics=True),
+            backend=FakeBackend(Answer(raw="fine")),
+        )
+        result = _call(model)
+        assert result.success and result.finish_reason == "unknown"
+        assert _diagnostics(model)[0].finish_reason == "unknown"
+
+    def test_unknown_on_a_cache_hit(self, tmp_path):
+        """A hit reads the parsed value only; its finish reason is not known."""
+        model = HarnessModel(
+            model_cfg(), meta_cfg(enable_cache=True),
+            backend=FakeBackend(Answer(raw="fine", finish_reason="stop")), cache_dir=tmp_path,
+        )
+        call = dict(prompt="p", parser_fields={}, max_retries=0, prompt_version="v1",
+                    item_id="i1", dataset_id="ds")
+        assert model._execute_llm_call(**call).finish_reason == "stop"
+        hit = model._execute_llm_call(**call)
+        assert hit.source == "cache" and hit.finish_reason == "unknown"
 
 
 # ------------------------------------------------------------------

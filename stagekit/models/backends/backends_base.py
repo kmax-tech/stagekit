@@ -6,6 +6,10 @@ from typing import NamedTuple
 
 logger = logging.getLogger(__name__)
 
+#: The finish reason recorded when the backend reports none: a plain value,
+#: never a guess at "stop" or "length".
+FINISH_REASON_UNKNOWN = "unknown"
+
 
 class Answer(NamedTuple):
     """One backend response, with the reasoning trace kept separate.
@@ -23,13 +27,13 @@ class Answer(NamedTuple):
         thinking: The reasoning trace, or "" for a model that does not think.
         finish_reason: Why the model stopped, as the backend reported it
             (e.g. "stop", or "length" for an answer cut off at the token
-            limit); None when the backend reports none. Only the labkit
-            backend passes one today.
+            limit); ``FINISH_REASON_UNKNOWN`` ("unknown") when the backend
+            reports none. Only the labkit backend passes one today.
     """
 
     raw: str
     thinking: str = ""
-    finish_reason: str | None = None
+    finish_reason: str = FINISH_REASON_UNKNOWN
 
 
 class BackendContractError(RuntimeError):

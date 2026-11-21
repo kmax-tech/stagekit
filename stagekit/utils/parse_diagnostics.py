@@ -23,8 +23,8 @@ class ParseDiagnostics:
     thinking: str = ""
 
     #: Why the model stopped, as the backend reported it ("length": cut off
-    #: at the token limit); None when the backend reports none.
-    finish_reason: Optional[str] = None
+    #: at the token limit); "unknown" when the backend reports none.
+    finish_reason: str = "unknown"
 
     #: The text the parser read: the repaired answer, or raw_response when
     #: the repair was off (stagekit.parsers.repair). None when the repair

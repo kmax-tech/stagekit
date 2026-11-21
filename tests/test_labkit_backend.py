@@ -92,6 +92,7 @@ def test_a_cut_off_answer_says_so_through_its_finish_reason(monkeypatch):
     assert (answer.raw, answer.finish_reason) == ('{"ranking": ["A5"', "length")
 
 
-def test_a_backend_that_reports_no_finish_reason_leaves_it_none(monkeypatch):
+def test_no_finish_reason_from_labkit_is_recorded_as_unknown(monkeypatch):
+    """Never invented: labkit's None becomes the plain value "unknown"."""
     monkeypatch.setattr(llm, "complete_response", lambda *a, **k: _response("x", None))
-    assert _backend().generate("p").finish_reason is None
+    assert _backend().generate("p").finish_reason == "unknown"

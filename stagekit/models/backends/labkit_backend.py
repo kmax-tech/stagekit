@@ -26,7 +26,7 @@ import threading
 from contextlib import contextmanager
 from typing import TYPE_CHECKING, Generator
 
-from stagekit.models.backends.backends_base import Answer, LLMBackend
+from stagekit.models.backends.backends_base import FINISH_REASON_UNKNOWN, Answer, LLMBackend
 from stagekit.models.backends.factory import register_backend
 from stagekit.models.llm_cache import CacheCorruptionError, CacheMiss
 
@@ -90,4 +90,4 @@ class LabkitBackend(LLMBackend):
             raise CacheMiss(f"labkit replay: {exc}") from exc
         except llm_cache.CacheCorruptionError as exc:
             raise CacheCorruptionError(f"labkit cache: {exc}") from exc
-        return Answer(raw=response.text, thinking=response.thinking, finish_reason=response.finish_reason)
+        return Answer(raw=response.text, thinking=response.thinking, finish_reason=response.finish_reason or FINISH_REASON_UNKNOWN)
