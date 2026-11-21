@@ -221,6 +221,13 @@ class MetaConfig:
     prompt_nbr: int = 1
     max_workers: int = 50
     max_retries: int = 10
+    # Whether the parser may repair a model answer before reading it
+    # (json_repair; stagekit/parsers/repair.py). Off, an answer the repair
+    # would change is refused as a failed call. Technical behaviour only:
+    # whether a repaired answer may enter a result number is the
+    # experiment's registered evaluation rule, which stagekit does not
+    # apply. Identity: false enters the repro hash.
+    repair_answers: bool = True
     save_raw: bool = True
     store_parse_diagnostics: bool = True
     store_only_failed_parses: bool = True

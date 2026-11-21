@@ -11,9 +11,12 @@ Answers are synthetic; no model is called.
 
 import json
 
+import pytest
+
 from stagekit.config.classes import MetaConfig
 from stagekit.models.backends.backends_base import Answer
 from stagekit.parsers.base import BaseResponseParser
+from stagekit.parsers.repair import AnswerRefusedError
 from stagekit.utils.parse_diagnostics import ParseDiagnostics, select_parse_diagnostics
 from tests.llm_harness import FakeBackend, HarnessModel, meta_cfg, model_cfg
 
@@ -268,3 +271,54 @@ def test_the_raw_answer_is_kept_byte_for_byte_and_the_repaired_text_apart():
     assert result.raw_response == raw and diag.raw_response == raw
     assert diag.parsed_text == '{"ranking": ["A5", "A1", "A5"]}'
     assert result.repair is not None and result.repair.text == diag.parsed_text
+
+
+# ------------------------------------------------------------------
+# Repair switched off (meta.repair_answers: false)
+# ------------------------------------------------------------------
+class TestRepairOff:
+    def test_a_truncated_answer_is_refused_with_a_message_that_says_why(self):
+        with pytest.raises(AnswerRefusedError) as exc:
+            RankingParser().repair_answer(TRUNCATED, enabled=False)
+        message = str(exc.value)
+        assert "not usable as returned" in message
+        assert "ends_open" in message
+        assert "meta.repair_answers" in message
+        assert TRUNCATED in message
+
+    def test_through_the_model_it_is_a_failed_call_naming_the_answer(self):
+        model = HarnessModel(
+            model_cfg(), meta_cfg(store_parse_diagnostics=True, repair_answers=False),
+            backend=FakeBackend(Answer(raw=TRUNCATED, finish_reason="length")),
+            parser=RankingParser(),
+        )
+        result = _call(model)
+        assert not result.success
+        assert result.error_type == "parse_failure"
+        assert "item i1" in result.error and "ranking_test" in result.error
+        assert "repair is off" in result.error
+        assert result.raw_response == TRUNCATED
+        (diag,) = _diagnostics(model)
+        assert diag.parsed_output is None and diag.repair_enabled is False
+        assert model.llm_stats.summary()["parse_failure"] == 1
+
+    def test_a_valid_answer_works_unchanged(self):
+        """Twin: valid JSON parses as with the repair on."""
+        model = HarnessModel(
+            model_cfg(), meta_cfg(repair_answers=False),
+            backend=FakeBackend(Answer(raw=VALID)), parser=RankingParser(),
+        )
+        result = _call(model)
+        assert result.value == {"ranking": ["A1", "A2"]}
+        assert result.repair is not None
+        assert (result.repair.repaired, result.repair.enabled) == (False, False)
+
+    def test_a_plain_text_parser_works_unchanged(self):
+        model = HarnessModel(
+            model_cfg(), meta_cfg(repair_answers=False),
+            backend=FakeBackend(Answer(raw="1. A1\n2. A2")), parser=PlainTextParser(),
+        )
+        assert _call(model).value == {"text": "1. A1\n2. A2"}
+
+    def test_the_default_repairs_as_before(self):
+        assert MetaConfig().repair_answers is True

@@ -19,7 +19,7 @@ from stagekit.models.backends.factory import (
 )
 from stagekit.models.backends.factory import build_backend
 from stagekit.parsers.base import BaseResponseParser
-from stagekit.parsers.repair import AnswerRepair
+from stagekit.parsers.repair import AnswerRefusedError, AnswerRepair
 from stagekit.prompts.base import PromptTemplate, PromptRenderer
 from stagekit.models.llm_cache import LLMCache
 from stagekit.utils.parse_diagnostics import ParseDiagnostics
@@ -608,8 +608,11 @@ class LLMBaseModel(BaseModel, ABC):
         repair = None
 
         assert ctx.parser is not None  # guaranteed by _execute_llm_call
+        assert self.meta_cfg is not None  # guaranteed by _execute_llm_call
         try:
-            repair = ctx.parser.repair_answer(raw.strip(), enabled=True)
+            repair = ctx.parser.repair_answer(
+                raw.strip(), enabled=self.meta_cfg.repair_answers,
+            )
             parsed = ctx.parser.parse_with_logging(
                 repair.text,
                 fields=ctx.parser_fields,
@@ -624,13 +627,18 @@ class LLMBaseModel(BaseModel, ABC):
                 template_str=ctx.template_str,
                 repair=False,
             )
+        except AnswerRefusedError as e:
+            error = (
+                f"item {ctx.item_id} (parser {ctx.parser_id}, attempt "
+                f"{attempt}): {e}"
+            )
+            logger.error("Refused: %s", error)
         except Exception as e:
             error = str(e)
 
         repaired = repair is not None and repair.repaired
         if repaired and parsed is not None:
             self.llm_stats.record_parse_repaired(ctx.parser_id)
-        assert self.meta_cfg is not None  # guaranteed by _execute_llm_call
         if self.meta_cfg.store_parse_diagnostics or repaired:
             self.llm_stats.record_parse_diagnostic(
                 ctx.parser_id,
@@ -648,7 +656,7 @@ class LLMBaseModel(BaseModel, ABC):
                     parsed_text=None if repair is None else repair.text,
                     repaired=repaired,
                     repair_kinds=[] if repair is None else list(repair.kinds),
-                    repair_enabled=None if repair is None else repair.enabled,
+                    repair_enabled=self.meta_cfg.repair_answers,
                 ),
             )
 

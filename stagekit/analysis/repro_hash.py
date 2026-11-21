@@ -57,6 +57,14 @@ _VOLATILE_META = frozenset({
     "enable_pipeline_outputs", "max_parse_diagnostics_per_stage",
 })
 
+# Meta keys added after formula 2 was frozen, with their defaults. Formula
+# 2 counts every non-volatile meta key a config carries, so a config
+# composed today would carry these and hash differently from the same
+# config before they existed; at their default they are left out, so its
+# output is unchanged for every config that does not set them. Set to
+# another value they enter: they can change the output.
+_META_ADDED_AFTER_V2 = {"repair_answers": True}
+
 # Stage keys populated at runtime (already stripped from config_used.yaml)
 _VOLATILE_STAGE = frozenset({"model_cfg", "llm_task_cfg"})
 
@@ -200,13 +208,19 @@ def _build_canonical_v2(cfg_dict: dict) -> dict:
     """Formula 2: identity-determining fields into a canonical structure.
 
     Frozen: stored v2 hashes recompute with it. Changes go into a new
-    version.
+    version. A meta key added since enters only away from its default
+    (``_META_ADDED_AFTER_V2``), which leaves the output unchanged for every
+    config that does not set it.
     """
     canon = {}
 
     # Meta: only identity fields
     meta = cfg_dict.get("meta", {})
-    canon["meta"] = {k: v for k, v in meta.items() if k not in _VOLATILE_META}
+    canon["meta"] = {
+        k: v for k, v in meta.items()
+        if k not in _VOLATILE_META
+        and not (k in _META_ADDED_AFTER_V2 and v == _META_ADDED_AFTER_V2[k])
+    }
 
     # Data. component_label2id: a DataConfig field until 2026-11-03, never
     # set by a config; stored configs may carry it, it never was identity.

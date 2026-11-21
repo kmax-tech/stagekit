@@ -34,8 +34,8 @@ class ParseDiagnostics:
     repaired: bool = False
     #: Which changes the repair made (stagekit.parsers.repair.REPAIR_KINDS).
     repair_kinds: List[str] = field(default_factory=list)
-    #: Whether the repair ran (meta.repair_answers); None when it raised.
-    repair_enabled: Optional[bool] = True
+    #: Whether the repair was on (meta.repair_answers).
+    repair_enabled: bool = True
 
 
 def select_parse_diagnostics(

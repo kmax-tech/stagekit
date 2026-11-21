@@ -37,6 +37,23 @@ REPAIR_KINDS = (
 )
 
 
+class AnswerRefusedError(ValueError):
+    """The repair is off (``meta.repair_answers: false``) and the answer is
+    not usable as the model returned it."""
+
+
+def refusal_message(raw: str, repair: AnswerRepair) -> str:
+    """Why an answer is refused with the repair off: what the repair would
+    have changed (its kinds), where the switch is, and the answer itself
+    (its first 300 characters)."""
+    shown = raw if len(raw) <= 300 else raw[:300] + f"... ({len(raw)} characters)"
+    return (
+        f"answer not usable as returned ({', '.join(repair.kinds)}); repair is "
+        f"off (meta.repair_answers: false in the config's meta section), so it "
+        f"is refused, not repaired. Answer: {shown!r}"
+    )
+
+
 @dataclass(frozen=True)
 class AnswerRepair:
     """What the parser read, and whether the repair changed the model's answer.

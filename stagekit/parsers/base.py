@@ -4,7 +4,9 @@ import logging
 import json_repair
 from typing import Any, Callable, Dict, List, Optional
 
-from stagekit.parsers.repair import AnswerRepair, describe_repair
+from stagekit.parsers.repair import (
+    AnswerRefusedError, AnswerRepair, describe_repair, refusal_message,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -176,16 +178,24 @@ class BaseResponseParser:
 
         Args:
             response_str: The model's answer.
-            enabled: False hands the answer to parse() as it is.
+            enabled: False hands the answer to parse() as it is — if the
+                repair would not change it; otherwise it is refused.
 
         Returns:
             The repair (``stagekit.parsers.repair``). It records what
             happened; whether a repaired answer may enter a result number
             is the experiment's evaluation rule, not stagekit's.
+
+        Raises:
+            AnswerRefusedError: *enabled* is False and the repair would
+                change the answer (by the rule of ``describe_repair``).
         """
-        if not enabled:
-            return AnswerRepair(text=response_str, repaired=False, kinds=(), enabled=False)
-        return describe_repair(response_str, self.repair_json(response_str))
+        repair = describe_repair(response_str, self.repair_json(response_str))
+        if enabled:
+            return repair
+        if repair.repaired:
+            raise AnswerRefusedError(refusal_message(response_str, repair))
+        return AnswerRepair(text=response_str, repaired=False, kinds=(), enabled=False)
 
     # ============================================================
     # Output Parsing
@@ -214,9 +224,10 @@ class BaseResponseParser:
 
         Args:
             repair: Run ``repair_answer`` first. False parses
-                *response_str* as it is: ``LLMBaseModel`` repairs before
-                calling this, to record the repair, and when the repair is
-                off (``meta.repair_answers``) a broken answer fails here.
+                *response_str* as it is: ``LLMBaseModel`` calls
+                ``repair_answer`` itself (to record the repair, or to refuse
+                an answer when ``meta.repair_answers`` is off) and hands
+                over its text.
 
         Returns:
             The parsed result, or None on any rejection. (This used to
@@ -224,7 +235,8 @@ class BaseResponseParser:
             never set and reported a fallback mechanism that does not
             exist — audit C3.)
         """
-        response_str = self.repair_answer(response_str, enabled=repair).text
+        if repair:
+            response_str = self.repair_answer(response_str, enabled=True).text
 
         try:
             result = self.parse(response_str, fields)

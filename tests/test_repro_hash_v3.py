@@ -165,7 +165,7 @@ def test_temperature_changes_the_hash_of_an_appconfig():
 #: 3 absorbs: extend or shrink the literal.
 FROZEN_DEFAULTS = {
     "MetaConfig": {"experiment_name": "", "experiment_config": "", "data_config": "",
-                   "pipeline_config": "", "prompt_nbr": 1},
+                   "pipeline_config": "", "prompt_nbr": 1, "repair_answers": True},
     "DataConfig": {"data_loader": "", "dataset_path": "default_dataset",
                    "data_name": "default_name", "label_info_path": None,
                    "split_id": "no_split", "split_dir": "split", "mode": "dataset",
@@ -203,3 +203,27 @@ def test_the_defaults_formula_3_reads_are_frozen():
 
 def test_asdict_of_the_app_config_hashes_as_its_dataclass():
     assert repro_hash_from_dict(asdict(_app())) == compute_repro_hash(_app())
+
+
+# --------------------------------------------------
+# meta.repair_answers: identity when set, absent at its default
+# --------------------------------------------------
+
+def test_repair_switched_off_is_another_run(tmp_path):
+    """Turning the repair off can change evaluated results, so it moves the
+    hash under both formulas; at the default (repair on) the stored-hash
+    literals above stay what they were before the switch existed."""
+    cfg = _composed_today(tmp_path)
+    off = copy.deepcopy(cfg)
+    off["meta"]["repair_answers"] = False
+    for version in (2, 3):
+        assert repro_hash_from_dict(off, version=version) != repro_hash_from_dict(cfg, version=version)
+
+
+def test_a_config_without_the_switch_hashes_as_one_at_the_default(tmp_path):
+    cfg = _composed_today(tmp_path)
+    assert cfg["meta"]["repair_answers"] is True
+    without = copy.deepcopy(cfg)
+    del without["meta"]["repair_answers"]
+    for version in (2, 3):
+        assert repro_hash_from_dict(without, version=version) == repro_hash_from_dict(cfg, version=version)
