@@ -16,6 +16,11 @@ parsed results is the wrong second store here — run with
 stored answer again (labkit keys no attempt), so ``meta.max_retries=0``
 says what happens; labkit retries transport errors itself.
 
+The token cap is ``model.max_tokens``, sent as given; unset (None),
+labkit sends its own default (``labkit.run.llm.DEFAULT_MAX_TOKENS``, 512),
+which cuts off a reasoning model whose trace counts against the cap. labkit
+keys its cache on the cap as sent.
+
 labkit is an optional dependency (``pip install stagekit[labkit]``),
 imported when a call is made.
 """
@@ -59,7 +64,7 @@ def answers_through(cache: Cache) -> Generator[None, None, None]:
 
 @register_backend("labkit")
 class LabkitBackend(LLMBackend):
-    """``model_name`` is the `models.toml` alias; temperature is sent as given.
+    """``model_name`` is the `models.toml` alias; temperature and token cap are sent as given.
 
     One request at a time, as stagekit's ollama backend with one server: a
     served model answering parallel requests can answer differently
@@ -68,6 +73,15 @@ class LabkitBackend(LLMBackend):
 
     name = "labkit"
     max_safe_workers = 1
+    config_fields = ("max_tokens",)
+
+    def __init__(self, model_name: str, temperature: float = 1, max_tokens: int | None = None):
+        """Args:
+            max_tokens: The answer's token cap (``model.max_tokens``); None
+                leaves it to labkit, which then sends 512.
+        """
+        super().__init__(model_name, temperature)
+        self.max_tokens = max_tokens
 
     def generate(self, prompt: str) -> Answer:
         """One completion through the bound cache, or uncached without one.
@@ -83,9 +97,13 @@ class LabkitBackend(LLMBackend):
         cache = _bound.get("cache")
         try:
             if cache is None:
-                response = llm.complete_response(self.model_name, prompt, temperature=self.temperature)
+                response = llm.complete_response(
+                    self.model_name, prompt, temperature=self.temperature, max_tokens=self.max_tokens,
+                )
             else:
-                response = cache.complete(self.model_name, prompt, temperature=self.temperature).response
+                response = cache.complete(
+                    self.model_name, prompt, temperature=self.temperature, max_tokens=self.max_tokens,
+                ).response
         except llm_cache.CacheMiss as exc:
             raise CacheMiss(f"labkit replay: {exc}") from exc
         except llm_cache.CacheCorruptionError as exc:

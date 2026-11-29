@@ -92,20 +92,20 @@ def _model_canon(model: dict) -> dict:
         The subset of *model* that can affect this run's output.
     """
     from stagekit.models.backends.factory import (
-        BACKEND_CONDITIONAL_FIELDS, backend_consumes,
+        BACKEND_CONDITIONAL_FIELDS, counts_toward_identity,
     )
 
     backend = model.get("backend")
-    volatile = set(_VOLATILE_MODEL)
-    volatile |= {
-        f for f in BACKEND_CONDITIONAL_FIELDS if not backend_consumes(backend, f)
-    }
     # supports_temperature (a conditional field no backend claims) stays
     # out of the canon; temperature itself stays IN it even for models
     # that reject overrides — validation forbids temperature != 1 for
     # them, so no false sensitivity can arise, and stored hashes (which
     # carry temperature: 1) keep matching.
-    return {k: v for k, v in model.items() if k not in volatile}
+    return {
+        k: v for k, v in model.items()
+        if k not in _VOLATILE_MODEL
+        and (k not in BACKEND_CONDITIONAL_FIELDS or counts_toward_identity(backend, k, v))
+    }
 
 # Pipeline-level keys that don't affect output.  "resume_from" no longer
 # exists on PipelineConfig; it stays listed so config dicts stored by old

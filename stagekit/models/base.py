@@ -15,7 +15,7 @@ from stagekit.config.classes import ModelConfig
 from stagekit.models.backends.backends_base import FINISH_REASON_UNKNOWN, BackendContractError
 from stagekit.models.llm_cache import CacheCorruptionError, CacheMiss
 from stagekit.models.backends.factory import (
-    BACKEND_CONDITIONAL_FIELDS, BACKEND_REGISTRY, backend_consumes,
+    BACKEND_CONDITIONAL_FIELDS, BACKEND_REGISTRY, backend_consumes, counts_toward_identity,
 )
 from stagekit.models.backends.factory import build_backend
 from stagekit.parsers.base import BaseResponseParser
@@ -503,21 +503,23 @@ class LLMBaseModel(BaseModel, ABC):
     def _backend_params(self, backend_name: str) -> Dict[str, Any]:
         """Output-affecting settings beyond those already in the key payload.
 
-        Read from the same declaration as the repro hash
-        (BACKEND_CAPABILITIES), so "different cache key" and "different run
-        identity" cannot drift apart. Empty for every backend that consumes
-        only the legacy fields — which keeps all existing keys resolvable.
+        Decided by the same function as the repro hash
+        (``counts_toward_identity``), so "different cache key" and "different
+        run identity" cannot drift apart. Empty for every backend that
+        consumes only the legacy fields, and for a field at the value its
+        backend's runs carried before it was sent — which keeps all
+        existing keys resolvable.
 
         Args:
             backend_name: The backend this call runs on.
 
         Returns:
-            Field name -> value, for the fields this backend consumes.
+            Field name -> value, for the fields that count toward identity.
         """
         return {
             f: getattr(self.model_cfg, f)
             for f in sorted(BACKEND_CONDITIONAL_FIELDS - _CACHE_KEY_LEGACY_FIELDS)
-            if backend_consumes(backend_name, f)
+            if counts_toward_identity(backend_name, f, getattr(self.model_cfg, f))
         }
 
     def _check_cache(self, ctx: _LLMCallContext) -> Optional[Any]:

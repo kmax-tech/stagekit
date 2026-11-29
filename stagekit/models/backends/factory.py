@@ -57,10 +57,19 @@ BACKEND_CAPABILITIES = {
     # CLI backends have no temperature flag, and no token/reasoning knobs.
     "claude_cli": {"identity_fields": frozenset()},
     "codex_cli": {"identity_fields": frozenset()},
-    # labkit sends the temperature it is given; the rest of the call (token
-    # cap, num_ctx, endpoints) is the models.toml alias, keyed in labkit's
-    # cache by llm.identity — for ollama with the weights' digest.
-    "labkit": {"identity_fields": frozenset({"temperature"})},
+    # labkit sends the temperature and the token cap it is given; the rest
+    # of the call (num_ctx, endpoints) is the models.toml alias, keyed in
+    # labkit's cache by llm.identity — for ollama with the weights' digest.
+    "labkit": {"identity_fields": frozenset({"temperature", "max_tokens"})},
+}
+
+#: Fields a backend began to send after runs with it were stored, with the
+#: value those runs carry. At that value the field counts toward neither
+#: the repro hash (formula 2 and 3) nor stagekit's cache key, so the stored
+#: runs keep theirs; any other value counts. labkit: max_tokens since
+#: 2026-11-29, before which its runs went out with labkit's default cap.
+CONSUMED_SINCE_STORED_RUNS: dict[str, dict[str, object]] = {
+    "labkit": {"max_tokens": None},
 }
 
 _missing = set(BACKEND_MODULE_MAP) - set(BACKEND_CAPABILITIES)
@@ -99,6 +108,22 @@ def backend_consumes(backend: str | None, field: str) -> bool:
     default = CONDITIONAL_FIELD_DEFAULTS[field]
     caps = BACKEND_CAPABILITIES.get(backend or "")
     return field in caps["identity_fields"] if caps else default
+
+
+def counts_toward_identity(backend: str | None, field: str, value: object) -> bool:
+    """Whether *field* at *value* enters run identity (repro hash, cache key) for *backend*.
+
+    True when the backend sends the field (``backend_consumes``), unless the
+    value is the one its runs carried before it did
+    (``CONSUMED_SINCE_STORED_RUNS``).
+
+    Raises:
+        KeyError: If *field* is not a conditional field.
+    """
+    if not backend_consumes(backend, field):
+        return False
+    before = CONSUMED_SINCE_STORED_RUNS.get(backend or "", {})
+    return not (field in before and value == before[field])
 
 
 def backend_has_temperature(backend: str | None) -> bool:

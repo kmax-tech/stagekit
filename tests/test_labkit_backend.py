@@ -27,15 +27,15 @@ class FakeCache:
         self.calls = []
         self.error = error
 
-    def complete(self, alias, prompt, *, temperature=None):
-        self.calls.append((alias, prompt, temperature))
+    def complete(self, alias, prompt, *, temperature=None, max_tokens=None):
+        self.calls.append((alias, prompt, temperature, max_tokens))
         if self.error is not None:
             raise self.error
         return SimpleNamespace(response=_response(f"answer to {prompt}"), origin=None)
 
 
-def _backend():
-    return build_backend(model_cfg(backend="labkit", model_name="llama3.2", temperature=0.3))
+def _backend(**overrides):
+    return build_backend(model_cfg(backend="labkit", model_name="llama3.2", temperature=0.3, **overrides))
 
 
 def test_a_call_goes_through_the_bound_cache():
@@ -45,17 +45,18 @@ def test_a_call_goes_through_the_bound_cache():
         answer = backend.generate("p")
     assert isinstance(backend, LabkitBackend)
     assert (answer.raw, answer.thinking, answer.finish_reason) == ("answer to p", "trace", "stop")
-    assert cache.calls == [("llama3.2", "p", 0.3)]
+    assert cache.calls == [("llama3.2", "p", 0.3, None)]
 
 
 def test_without_a_binding_the_model_is_asked_uncached(monkeypatch):
     calls = []
     monkeypatch.setattr(
         llm, "complete_response",
-        lambda alias, prompt, *, temperature=None: calls.append((alias, prompt, temperature)) or _response("x"),
+        lambda alias, prompt, *, temperature=None, max_tokens=None:
+            calls.append((alias, prompt, temperature, max_tokens)) or _response("x"),
     )
     assert _backend().generate("p").raw == "x"
-    assert calls == [("llama3.2", "p", 0.3)]
+    assert calls == [("llama3.2", "p", 0.3, None)]
 
 
 def test_the_binding_ends_with_the_block_and_is_one_at_a_time(monkeypatch):
@@ -96,3 +97,39 @@ def test_no_finish_reason_from_labkit_is_recorded_as_unknown(monkeypatch):
     """Never invented: labkit's None becomes the plain value "unknown"."""
     monkeypatch.setattr(llm, "complete_response", lambda *a, **k: _response("x", None))
     assert _backend().generate("p").finish_reason == "unknown"
+
+
+def test_the_configured_token_cap_reaches_labkit_cached_and_uncached(monkeypatch):
+    """model.max_tokens is sent: labkit keys its cache on it, and without it
+    labkit sends its own default of 512, which cuts off a reasoning model."""
+    cache = FakeCache()
+    with answers_through(cache):
+        _backend(max_tokens=4096).generate("p")
+    assert cache.calls == [("llama3.2", "p", 0.3, 4096)]
+
+    calls = []
+    monkeypatch.setattr(
+        llm, "complete_response",
+        lambda alias, prompt, *, temperature=None, max_tokens=None:
+            calls.append(max_tokens) or _response("x"),
+    )
+    _backend(max_tokens=4096).generate("p")
+    assert calls == [4096]
+
+
+def test_a_set_token_cap_is_run_identity_an_unset_one_leaves_stored_hashes():
+    """labkit runs were stored before the backend sent a cap; they carry
+    max_tokens None, and at that value it enters neither the repro hash nor
+    stagekit's cache key, so their stored hashes recompute."""
+    from stagekit.analysis.repro_hash import _model_canon
+
+    unset = {"backend": "labkit", "model_name": "m", "temperature": 1.0, "max_tokens": None}
+    assert "max_tokens" not in _model_canon(unset)
+    assert _model_canon({**unset, "max_tokens": 4096})["max_tokens"] == 4096
+
+    def params(max_tokens):
+        model = HarnessModel(model_cfg(backend="labkit", max_tokens=max_tokens), meta_cfg(), backend=_backend())
+        return model._backend_params("labkit")
+
+    assert params(None) == {}
+    assert params(4096) == {"max_tokens": 4096}
