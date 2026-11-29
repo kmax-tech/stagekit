@@ -15,7 +15,6 @@ run finds out.
 
 from __future__ import annotations
 
-from string import Template
 from typing import Any, Iterable
 
 from stagekit.config.classes import DataConfig
@@ -24,7 +23,7 @@ from stagekit.data_loader.registry import DATA_LOADER_REGISTRY
 from stagekit.parsers.base import BaseResponseParser
 from stagekit.parsers.registry import PARSER_REGISTRY
 from stagekit.pipeline.registry import STAGE_REGISTRY
-from stagekit.prompts.base import PromptTemplate
+from stagekit.prompts.base import PromptTemplate, placeholders
 from stagekit.prompts.registry import PROMPT_REGISTRY
 from stagekit.stages.base import LLMWorkflowStage, PipelineStage
 
@@ -113,7 +112,7 @@ def check_stage(name: str) -> list[str]:
 
 
 def check_prompt(name: str) -> list[str]:
-    """A registered prompt: a template whose required fields are its placeholders."""
+    """A registered prompt: a template its style can render, whose required fields are its placeholders."""
     template, problems = _lookup(PROMPT_REGISTRY, name)
     if template is None:
         return problems
@@ -121,16 +120,16 @@ def check_prompt(name: str) -> list[str]:
         return [f"prompt '{name}': {template!r} is not a PromptTemplate"]
     if template.name != name:
         problems.append(f"prompt '{name}': registered under another name than its own ({template.name!r})")
-    parsed = Template(template.template_str)
-    if not parsed.is_valid():
-        problems.append(f"prompt '{name}': a '$' that is no placeholder (write '$$')")
-    else:
-        placeholders = set(parsed.get_identifiers())
-        if placeholders != set(template.required_fields):
-            problems.append(
-                f"prompt '{name}': required_fields {sorted(template.required_fields)} "
-                f"are not its placeholders {sorted(placeholders)}"
-            )
+    try:
+        fields = placeholders(template.template_str, template.placeholder_style)
+    except ValueError as exc:
+        problems.append(f"prompt '{name}': {exc}")
+        return problems
+    if set(fields) != set(template.required_fields):
+        problems.append(
+            f"prompt '{name}': required_fields {sorted(template.required_fields)} "
+            f"are not its placeholders {fields}"
+        )
     return problems
 
 

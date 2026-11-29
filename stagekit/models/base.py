@@ -865,7 +865,7 @@ class LLMBaseModel(BaseModel, ABC):
             item_id=fields.get("item_id"),
             dataset_id=fields.get("dataset_id"),
             run_metadata=fields.get("run_metadata"),
-            template_str=template.template_str,
+            template_str=template.literal_text,
             parser=parser,
             sample_slot=fields.get("sample_slot"),
         )
