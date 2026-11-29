@@ -24,7 +24,7 @@ from __future__ import annotations
 
 import logging
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from stagekit.config.paths import project_path
 from stagekit.utils.registry import LazyRegistry
@@ -152,18 +152,53 @@ class ConfigValidationError(ValueError):
 # ------------------------------------------------------------------
 
 #: fields the framework leaves without a default; the topic's config.yaml
-#: sets them (here: config/config.yaml)
+#: sets them where they are used. Each is refused empty where the config
+#: interpolates it (``unset_fields_the_config_interpolates``), and
+#: ``data.data_loader`` also in data mode ``dataset``, which loads through
+#: it (``_check_fields_the_topic_sets``). Elsewhere empty is allowed: a
+#: file-mode area needs no loader, a pipeline without variants no variant.
 FIELDS_THE_TOPIC_SETS = ("data.data_loader", "pipeline.variant")
 
 
 def _check_fields_the_topic_sets(cfg: AppConfig, errors: list[str]) -> None:
+    """``data.data_loader`` refused empty in data mode ``dataset`` (``FIELDS_THE_TOPIC_SETS``)."""
+    if cfg.data.mode == "dataset" and not cfg.data.data_loader:
+        errors.append(
+            "data.data_loader is not set — data.mode 'dataset' loads through it "
+            "and the framework has no default; the topic's config.yaml sets it"
+        )
+
+
+def unset_fields_the_config_interpolates(cfg_dictcfg: Any) -> list[str]:
+    """One error per field of ``FIELDS_THE_TOPIC_SETS`` that is empty although
+    the composed config writes ``${<field>}`` somewhere (fallacy-detection's
+    pipelines: ``${pipeline.variant}`` in pin coordinates): the
+    interpolation would put "" into a pin coordinate or a stage's config
+    without a word. Reads the config before interpolation (a DictConfig or a
+    plain dict)."""
+    from omegaconf import DictConfig, OmegaConf
+
+    tree = OmegaConf.to_container(cfg_dictcfg, resolve=False) if isinstance(cfg_dictcfg, DictConfig) else cfg_dictcfg
+    texts = [v for v in _leaves(tree) if isinstance(v, str)]
+    errors = []
     for dotted in FIELDS_THE_TOPIC_SETS:
         section, name = dotted.split(".")
-        if not getattr(getattr(cfg, section), name):
+        value = (tree.get(section) or {}).get(name) if isinstance(tree, dict) else None
+        if not value and any("${" + dotted + "}" in text for text in texts):
             errors.append(
-                f"{dotted} is not set — the framework has no default for it; "
-                f"the topic's config.yaml sets it"
+                f"{dotted} is not set, but the config uses it (${{{dotted}}}) — "
+                f"the framework has no default; set it in the config.yaml"
             )
+    return errors
+
+
+def _leaves(tree: Any) -> list[Any]:
+    """Every value below TREE's dicts and lists, depth first."""
+    if isinstance(tree, dict):
+        return [leaf for v in tree.values() for leaf in _leaves(v)]
+    if isinstance(tree, list):
+        return [leaf for v in tree for leaf in _leaves(v)]
+    return [tree]
 
 
 def _check_meta_config(cfg: AppConfig, errors: list[str]) -> None:

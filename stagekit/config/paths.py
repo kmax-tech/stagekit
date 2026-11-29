@@ -1,11 +1,13 @@
 """Where the project lives: the directory a run reads its configs from and writes its output to.
 
 The project root is the directory named by the environment variable
-``STAGEKIT_PROJECT_ROOT``, else the one of the working directory and its
-parents that holds ``config/config.yaml`` — exactly one: with two on the
-way up (an experiment area with its own config directory needs a
-``config.yaml``, stagekit/run/utils.py) the search does not guess, the
-variable must name the root. The root, once found, stays for the process:
+``STAGEKIT_PROJECT_ROOT`` — any existing directory: an experiment area
+composing its own config directory (``compose_app_config(config_dir=…)``)
+needs no ``config/config.yaml`` at the root — else the one of the working
+directory and its parents that holds ``config/config.yaml`` — exactly
+one: with two on the way up (an experiment area with its own config
+directory needs a ``config.yaml``, stagekit/run/utils.py) the search does
+not guess, the variable must name the root. The root, once found, stays for the process:
 a later change of the variable raises ``ProjectRootChangedError`` at the
 next lookup — also from ``load_project_env``, which the first import of
 ``stagekit.main_pipeline`` calls, so that import raises after such a
@@ -30,8 +32,8 @@ MARKER = Path("config") / "config.yaml"
 
 
 class ProjectRootError(RuntimeError):
-    """No project root, or more than one: the variable is unset and the search
-    finds no config/config.yaml, or several."""
+    """No project root, or more than one: the variable names no directory, or
+    it is unset and the search finds no config/config.yaml, or several."""
 
 
 class ProjectRootChangedError(RuntimeError):
@@ -59,9 +61,9 @@ def find_project_root() -> Path:
     project context.
 
     Raises:
-        ProjectRootError: If the variable names a directory without
-            ``config/config.yaml``, or it is unset and the working directory
-            and its parents hold none, or more than one.
+        ProjectRootError: If the variable names no existing directory, or
+            it is unset and the working directory and its parents hold no
+            ``config/config.yaml``, or more than one.
         ProjectRootChangedError: If the variable changed after the root
             was fixed and now leads to another root, or to none.
     """
@@ -116,8 +118,8 @@ def _look_up_root(named: str | None) -> Path:
     ``find_project_root`` documents."""
     if named:
         root = Path(named).resolve()
-        if not (root / MARKER).is_file():
-            raise ProjectRootError(f"{ENV_VAR}={named} holds no {MARKER}")
+        if not root.is_dir():
+            raise ProjectRootError(f"{ENV_VAR}={named} is no directory")
         return root
     here = Path.cwd().resolve()
     found = [c for c in (here, *here.parents) if (c / MARKER).is_file()]

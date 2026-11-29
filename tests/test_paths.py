@@ -59,9 +59,15 @@ def test_the_variable_wins_over_the_working_directory(fresh, monkeypatch):
     assert paths.find_project_root() == named.resolve()
 
 
-def test_a_variable_without_config_yaml_is_refused(fresh, monkeypatch):
+def test_a_variable_without_config_yaml_names_the_root(fresh, monkeypatch):
+    """An area composing its own config directory needs no marker at the
+    root (tests/test_area_config.py); a directory that does not exist is
+    refused."""
     monkeypatch.setenv(paths.ENV_VAR, str(fresh))
-    with pytest.raises(paths.ProjectRootError, match=f"{paths.ENV_VAR}=.* holds no config/config.yaml"):
+    assert paths.find_project_root() == fresh.resolve()
+    monkeypatch.setenv(paths.ENV_VAR, str(fresh / "missing"))
+    paths.reset_project_root()
+    with pytest.raises(paths.ProjectRootError, match=f"{paths.ENV_VAR}=.* is no directory"):
         paths.find_project_root()
 
 
@@ -173,7 +179,10 @@ def test_the_variable_set_to_the_root_already_found_is_no_change(fresh, monkeypa
 def test_a_variable_naming_no_project_after_the_root_was_fixed_is_a_change(fresh, monkeypatch):
     monkeypatch.chdir(make_project(fresh / "project"))
     paths.find_project_root()
-    monkeypatch.setenv(paths.ENV_VAR, str(fresh))  # holds no config/config.yaml
-    with pytest.raises(paths.ProjectRootChangedError, match="holds no config/config.yaml"):
+    monkeypatch.setenv(paths.ENV_VAR, str(fresh / "missing"))
+    with pytest.raises(paths.ProjectRootChangedError, match="now leads to no root .* is no directory"):
+        paths.load_project_env()
+    monkeypatch.setenv(paths.ENV_VAR, str(fresh))  # another directory, though without config/config.yaml
+    with pytest.raises(paths.ProjectRootChangedError, match="now leads to "):
         paths.load_project_env()
 

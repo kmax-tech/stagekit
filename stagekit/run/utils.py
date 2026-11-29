@@ -12,16 +12,26 @@ from stagekit.config.validation import validate_runtime_config
 def _compose_root(overrides: list[str], config_dir: Path | None):
     """Hydra compose of ``config`` — the one place the search path is set.
 
-    Without *config_dir* the framework's config directory is the only
-    one. With it, *config_dir* is the primary directory and must hold its
-    own ``config.yaml`` (it names the topics); the framework's directory
-    follows as ``hydra.searchpath``. Hydra searches the primary directory
-    first, so a config there shadows the framework's of the same name.
+    Without *config_dir* the project's config directory
+    (``<root>/config``) is the only one and must hold ``config.yaml``.
+    With it, *config_dir* is the primary directory and must hold its own
+    ``config.yaml`` (it names the topics); the project's directory, when
+    the root has one, follows as ``hydra.searchpath``. Hydra searches the
+    primary directory first, so a config there shadows the project's of
+    the same name.
+
+    Raises:
+        FileNotFoundError: If the primary directory holds no ``config.yaml``.
     """
     from hydra import compose, initialize_config_dir
     import stagekit.config.schema  # noqa: F401 — registers the schema config.yaml names
 
     if config_dir is None:
+        if not (s.CONFIG_DIR / "config.yaml").is_file():
+            raise FileNotFoundError(
+                f"the project root {s.PROJECT_ROOT} has no config/config.yaml — "
+                f"pass the area's config_dir, or add the file"
+            )
         primary, extra = s.CONFIG_DIR, []
     else:
         if not (config_dir / "config.yaml").is_file():
@@ -30,7 +40,7 @@ def _compose_root(overrides: list[str], config_dir: Path | None):
                 f"directory names its topics there"
             )
         primary = config_dir.resolve()
-        extra = [f"hydra.searchpath=[file://{s.CONFIG_DIR}]"]
+        extra = [f"hydra.searchpath=[file://{s.CONFIG_DIR}]"] if s.CONFIG_DIR.is_dir() else []
     with initialize_config_dir(config_dir=str(primary), version_base="1.3"):
         return compose(config_name="config", overrides=[*overrides, *extra])
 

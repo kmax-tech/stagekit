@@ -10,15 +10,28 @@ from stagekit.config.classes import (
     PipelineStageConfig,
 )
 from stagekit.config.io import load_named_config, load_model_config, merge_to_dataclass
-from stagekit.config.validation import validate_app_config
+from stagekit.config.validation import (
+    ConfigValidationError,
+    unset_fields_the_config_interpolates,
+    validate_app_config,
+)
 
 
 def dictcfg_to_appcfg(cfg_dictcfg) -> AppConfig:
     """Convert a Hydra/OmegaConf DictConfig into a typed AppConfig.
 
     Runs logical consistency validation (``validate_app_config``) before
-    returning, so callers get early error messages for structural problems.
+    returning, so callers get early error messages for structural problems;
+    before the conversion, while interpolations are still visible, it
+    refuses an empty field the config interpolates
+    (``unset_fields_the_config_interpolates``).
+
+    Raises:
+        ConfigValidationError: For either kind of problem.
     """
+    unset = unset_fields_the_config_interpolates(cfg_dictcfg)
+    if unset:
+        raise ConfigValidationError(unset)
     cfg_obj = cast(AppConfig, merge_to_dataclass(AppConfig, cfg_dictcfg))
     validate_app_config(cfg_obj)
     return cfg_obj
