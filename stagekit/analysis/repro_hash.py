@@ -100,7 +100,9 @@ def _model_canon(model: dict) -> dict:
     # out of the canon; temperature itself stays IN it even for models
     # that reject overrides — validation forbids temperature != 1 for
     # them, so no false sensitivity can arise, and stored hashes (which
-    # carry temperature: 1) keep matching.
+    # carry temperature: 1) keep matching. A field a backend sends counts
+    # except at the value its runs carried before it sent it
+    # (CONSUMED_SINCE_STORED_RUNS: labkit's max_tokens None is left out).
     return {
         k: v for k, v in model.items()
         if k not in _VOLATILE_MODEL

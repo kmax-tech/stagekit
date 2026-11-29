@@ -103,10 +103,16 @@ def get_known_stage_types() -> set[str]:
 # ------------------------------------------------------------------
 
 def validate_app_config(cfg: AppConfig) -> None:
-    """Logical consistency checks — no filesystem access."""
+    """Logical consistency checks — no filesystem access.
+
+    Not here: an empty field the config interpolates (``${pipeline.variant}``)
+    — that needs the config before interpolation, so ``dictcfg_to_appcfg``
+    checks it (``unset_fields_the_config_interpolates``); a caller that
+    validates an AppConfig built otherwise does not get that check.
+    """
     errors: list[str] = []
 
-    _check_fields_the_topic_sets(cfg, errors)
+    _check_data_loader_in_dataset_mode(cfg, errors)
     _check_meta_config(cfg, errors)
     _check_data_config(cfg, errors)
     _check_model_config(cfg, errors)
@@ -155,12 +161,12 @@ class ConfigValidationError(ValueError):
 #: sets them where they are used. Each is refused empty where the config
 #: interpolates it (``unset_fields_the_config_interpolates``), and
 #: ``data.data_loader`` also in data mode ``dataset``, which loads through
-#: it (``_check_fields_the_topic_sets``). Elsewhere empty is allowed: a
+#: it (``_check_data_loader_in_dataset_mode``). Elsewhere empty is allowed: a
 #: file-mode area needs no loader, a pipeline without variants no variant.
 FIELDS_THE_TOPIC_SETS = ("data.data_loader", "pipeline.variant")
 
 
-def _check_fields_the_topic_sets(cfg: AppConfig, errors: list[str]) -> None:
+def _check_data_loader_in_dataset_mode(cfg: AppConfig, errors: list[str]) -> None:
     """``data.data_loader`` refused empty in data mode ``dataset`` (``FIELDS_THE_TOPIC_SETS``)."""
     if cfg.data.mode == "dataset" and not cfg.data.data_loader:
         errors.append(

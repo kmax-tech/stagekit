@@ -1,13 +1,18 @@
 """Where the project lives: the directory a run reads its configs from and writes its output to.
 
-The project root is the directory named by the environment variable
-``STAGEKIT_PROJECT_ROOT`` — any existing directory: an experiment area
-composing its own config directory (``compose_app_config(config_dir=…)``)
-needs no ``config/config.yaml`` at the root — else the one of the working
-directory and its parents that holds ``config/config.yaml`` — exactly
-one: with two on the way up (an experiment area with its own config
-directory needs a ``config.yaml``, stagekit/run/utils.py) the search does
-not guess, the variable must name the root. The root, once found, stays for the process:
+The project root is the directory the environment variable
+``STAGEKIT_PROJECT_ROOT`` names. Any existing directory will do: an
+experiment area that composes its own config directory
+(``compose_app_config(config_dir=…)``) needs no ``config/config.yaml`` at
+the root.
+
+Without the variable, the root is the one of the working directory and
+its parents that holds ``config/config.yaml``, and there must be exactly
+one: an experiment area with its own config directory has a
+``config.yaml`` too (stagekit/run/utils.py), so with two on the way up the
+search does not guess and the variable must name the root.
+
+The root, once found, stays for the process:
 a later change of the variable raises ``ProjectRootChangedError`` at the
 next lookup — also from ``load_project_env``, which the first import of
 ``stagekit.main_pipeline`` calls, so that import raises after such a
