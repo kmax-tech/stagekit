@@ -18,11 +18,16 @@ Nachzuziehen außerhalb von stagekit, eigener Auftrag (LAB-098):
 - labkit `docs/stagekit-areas.md:106` sagt „no `max_tokens` argument“ für Stand-ins: stimmt nur, solange `model.max_tokens` ungesetzt ist; ist es gesetzt, gehört derselbe Wert an `store_stand_in`.
 - Kommentare, die die Pflicht beider Felder behaupten: `config/config.yaml` in fallacy-detection (Wurzel, Bereiche 01–03), twostage-argument-demo und argmining27 Bereich 16 (Verweis `FIELDS_THE_TOPIC_SETS` bleibt gültig, der Satz „refuses an empty value“ gilt nur noch eingeschränkt).
 
-### Damit es sich gegenüber Skripten lohnt
+### Damit es sich gegenüber Skripten lohnt — erledigt am 30.11.
 
-4. **Paarvergleich und Rangmodell in den Kern heben.** Turnier und Bradley-Terry liegen im Topic von fallacy-detection (`src/stages/llm/tournament.py`, `src/stages/derive/bt_score.py`) und sind an Round-Robin-Slots und eigene Artefakt-Schemata gebunden; Bereich 16 schrieb lieber eine eigene Stufe mit 102 Zeilen. Eine allgemeine Stufe „Paar × Fassung × Frage → Wahl“ mit Reihenfolgetausch und ein Rangmodell im Kern wären der Teil, den stagekit einem Labor tatsächlich abnimmt.
-5. **Zeilenausgabe, die labkit direkt liest.** Stufenausgaben sind eingerückte JSON-Dokumente; labkits recheck liest eine Zeile pro Datensatz, also baut jeder Bereich die Umwandlung selbst (`docs/stagekit-areas.md`, Schritt 6). Dazu legt jeder Lauf rund 5,5 MB unter `runs/<id>/stagekit/` ab (Antwortdokument, Manifeste, Prompt-Beispiele), die mit dem Lauf committet werden; drei Läufe ergaben 17 MB.
-6. **Zwei Caches, ein Wort.** `meta.enable_cache=false` liest sich wie „kein Cache“, während labkits Cache jede Antwort liefert; und `uses_prompts` steht fest in der Stufenklasse, während die YAML bestimmt, welche Vorlage gesendet wird — beides kann auseinanderlaufen (Befunde des kalten Lesers, `cross_rating_topic/stage.py:83`, `scripts/01_measure.py:84`).
+4. ~~Paarvergleich und Rangmodell im Kern~~ — Kern-Stufen `pairwise_choice` und `bradley_terry`, Kern-Parser `ab_letter` und `answer_text` (`b6cfbeb`, `65536fe`). Experiment 14 nur mit Kern-Stufen nachgebaut, ohne eigenes Topic: 6144 Zeilen, keine weicht in Antwort, Kennung oder Prompt-Fingerabdruck ab (Kopie im Scratchpad, `c9bee9c`).
+5. ~~Zeilenausgabe~~ — eine Stufe nennt ihre Zeilen-Artefakte (`row_artifacts`), die als JSONL geschrieben und so auch wieder gelesen werden, auch über Pins (`314cebc`). Der Nachbau legt die Zeilen einmal ab: 2,6 MB statt 3,6 MB unter `stagekit/`. Die Zeilendatei selbst ist mit 2,4 MB größer als das alte Antwortdokument (1,6 MB), weil jede Zeile den vollen SHA-256 und die gewählte Option trägt.
+6. ~~Zwei Caches, ein Wort~~ — stagekits Cache geparster Antworten wird mit dem Backend `labkit` abgelehnt, das Laufprotokoll nennt beide Caches (`ccbcd7b`); eine Stufe kann Vorlagen und Parser über ihre Konfiguration benennen (`prompt_config_keys`, `parser_config_keys`, `2a59a0c`).
+
+Nachzuziehen außerhalb von stagekit, eigener Auftrag (LAB-098):
+
+- fallacy-detection: Turnier (`src/stages/llm/tournament.py`) und `bt_score` auf `stagekit.analysis.bradley_terry` umstellen — eine Heimat für das Rangmodell; die Kern-Fassung rechnet auf 200 Zufallstabellen identisch.
+- argmining27 Bereich 16: eigene Stufe `cross_rate` durch `pairwise_choice` ersetzen (Optionskennungen getrennt je Seite, z. B. `c1`/`n1`, sonst fällt `bradley_terry` die beiden Seiten zusammen).
 
 ### Offen, nicht geprüft
 
