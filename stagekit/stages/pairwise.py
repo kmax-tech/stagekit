@@ -1,4 +1,4 @@
-"""Pairwise choice: each record holds two options; the model picks one, in each form and both orders.
+"""Pairwise choice and its Bradley-Terry ranking: each record holds two options; the model picks one.
 
 A record carries the two options' texts (``option_fields``) and whatever
 else a template shows (``context_fields``). For every form in
@@ -23,13 +23,22 @@ the row artifact ``choices`` (JSONL):
 from __future__ import annotations
 
 import hashlib
+import logging
 from typing import Any, ClassVar
 
+from stagekit.analysis.bradley_terry import strengths_by_group
 from stagekit.config.classes import AppConfig, PipelineStageConfig
 from stagekit.models.base import LLMCallResult
 from stagekit.pipeline.registry import register_stage
 from stagekit.prompts.base import PromptRenderer
-from stagekit.stages.base import LLMWorkflowStage, StageContext, StageResult
+from stagekit.stages.base import (
+    LLMWorkflowStage,
+    PipelineStage,
+    StageContext,
+    StageResult,
+)
+
+logger = logging.getLogger(__name__)
 
 #: order -> (option on slot A, option on slot B)
 ORDERS: dict[str, tuple[str, str]] = {"lr": ("first", "second"), "rl": ("second", "first")}
@@ -186,3 +195,45 @@ class PairwiseChoiceStage(LLMWorkflowStage):
         letter = result.value["letter"]
         return {**row, "prompt_sha256": hashlib.sha256(prompt.encode()).hexdigest(), "answer": result.raw_response,
                 "letter": letter, "chosen": chosen_option(row["order"], letter), "finish_reason": result.finish_reason}
+
+
+@register_stage("bradley_terry")
+class BradleyTerryStage(PipelineStage):
+    """Bradley-Terry log-strengths per group from the ``choices`` rows of the stage it depends on.
+
+    No model. The rows are folded per pair over both orders
+    (``stagekit.analysis.bradley_terry.fold_orders``) and fitted per group
+    (``strengths_by_group``). Row artifact ``strengths``: one row per group
+    and option — the ``group_by`` fields, ``option``, ``log_strength``
+    (normalised to sum 0 within the group), ``n_pairs``.
+
+    Config (``config_override``), all required — each moves the numbers:
+        group_by: row fields whose values form one group (e.g. ["item_id", "form"]).
+        iters: MM iterations.
+        prior: pseudo-ties per ordered pair (0 adds none).
+    """
+
+    requires_data = False
+    _upstream_field = "choices"
+    provides_artifacts: ClassVar[list[str]] = ["strengths"]
+    row_artifacts: ClassVar[list[str]] = ["strengths"]
+    required_config: ClassVar[list[str]] = ["group_by", "iters", "prior"]
+
+    def run(self, model, data, ctx: StageContext) -> StageResult:  # model: none, this stage fits numbers
+        """Fold and fit the upstream rows; the dropped pairs (one order without a
+        readable answer) are counted in the metrics and logged, never silent."""
+        stage_name = ctx.stage_cfg.name
+        co = self.get_config(ctx.stage_cfg)
+        rows = self.resolve_upstream_artifact(ctx)
+        strengths, dropped = strengths_by_group(rows, group_by=list(co["group_by"]), iters=int(co["iters"]),
+                                                prior=float(co["prior"]))
+        if dropped:
+            logger.warning("%s: %d pairs dropped — one order without a readable answer, e.g. %s",
+                           stage_name, len(dropped), dropped[:3])
+        groups = {tuple(r[f] for f in co["group_by"]) for r in strengths}
+        return StageResult(
+            metrics={"groups": len(groups), "options": len(strengths),
+                     "pairs": sum(r["n_pairs"] for r in strengths) // 2, "pairs_dropped": len(dropped)},
+            artifacts={f"{stage_name}.strengths": strengths},
+            data=data,
+        )

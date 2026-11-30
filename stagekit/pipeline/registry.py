@@ -7,7 +7,7 @@ Two-part registration mechanism:
        This is the lazy-import lookup table: the registry uses it to
        know *where* to import from without loading all stage modules
        eagerly at startup. The framework's own stages are the general
-       ones (``pairwise_choice``); a topic adds its entries when loaded
+       ones (``pairwise_choice``, ``bradley_terry``); a topic adds its entries when loaded
        (stagekit/run/topics.py).
 
     2. @register_stage("name")  — decorator applied to the PipelineStage
@@ -25,6 +25,7 @@ from stagekit.utils.registry import LazyRegistry
 
 STAGE_MODULE_MAP: dict[str, str] = {
     "pairwise_choice": "stagekit.stages.pairwise",
+    "bradley_terry": "stagekit.stages.pairwise",
 }
 
 STAGE_REGISTRY = LazyRegistry("stage", STAGE_MODULE_MAP)
