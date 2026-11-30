@@ -122,3 +122,59 @@ def test_the_snapshot_still_counts_a_global_llm_task_no_stage_sends(monkeypatch)
         "pipeline": {"stages": [{"name": "rank"}, {"name": "count"}]},
     }
     assert sorted(instrument_snapshot(cfg)["prompts"]) == ["rank", "task_template"]
+
+
+# --- templates and parsers named in the stage's config ------------------------
+
+class _ByForm(LLMWorkflowStage):
+    """Sends the templates its config names per form ({form: template}),
+    parsed by the parser its config names: argmining27 area 16's shape."""
+
+    prompt_config_keys = ["prompts_by_form"]  # noqa: RUF012
+    parser_config_keys = ["parser"]  # noqa: RUF012
+
+
+def _by_form_cfg(**override) -> PipelineStageConfig:
+    return PipelineStageConfig(name="rate", stage_type="by_form",
+                               config_override={"prompts_by_form": {"l": "rank", "g": "rank_alt"}, "parser": "echo",
+                                                **override})
+
+
+def test_a_template_the_config_names_is_declared_one_it_does_not_name_is_refused(tmp_path):
+    model = _RecordingModel()
+    stage = _ByForm()
+    assert _ByForm.declared_templates(_by_form_cfg()) == {"rank", "rank_alt"}
+    stage.run_llm_step(model, prompt="rank_alt", parser="echo", tasks=[{"item_id": "1", "x": "a"}],
+                       ctx=_ctx(tmp_path, _by_form_cfg()))
+    assert model.sent == ["rank_alt"]
+    with pytest.raises(StageValidationError, match=r"template 'task_template' is not declared.*prompts_by_form"):
+        stage.run_llm_step(model, prompt="task_template", parser="echo", tasks=[{"item_id": "1", "x": "a"}],
+                           ctx=_ctx(tmp_path, _by_form_cfg()))
+
+
+def test_the_snapshot_counts_the_templates_and_parsers_the_config_names(monkeypatch):
+    from stagekit.analysis.repro_hash import instrument_snapshot
+    from stagekit.pipeline import registry as stage_registry
+
+    reg = LazyRegistry("stage", {})
+    reg.register("by_form")(_ByForm)
+    monkeypatch.setattr(stage_registry, "STAGE_REGISTRY", reg)
+    stage = {"name": "rate", "stage_type": "by_form",
+             "config_override": {"prompts_by_form": {"l": "rank", "g": "rank_alt"}, "parser": "echo"}}
+    snap = instrument_snapshot({"topics": [], "pipeline": {"stages": [stage]}})
+    assert sorted(snap["prompts"]) == ["rank", "rank_alt"]
+    assert sorted(snap["parsers"]) == ["echo"]
+
+
+def test_a_config_value_that_names_no_template_is_refused():
+    with pytest.raises(ValueError, match=r"prompts_by_form .* names templates as a string, a list or a mapping"):
+        _ByForm.declared_templates(_by_form_cfg(prompts_by_form=3))
+
+
+def test_conformance_accepts_a_workflow_stage_whose_config_names_its_templates(monkeypatch):
+    from stagekit.pipeline import conformance
+
+    reg = LazyRegistry("stage", {})
+    reg.register("by_form")(_ByForm)
+    monkeypatch.setattr(conformance, "STAGE_REGISTRY", reg)
+    assert conformance.check_stage("by_form") == []

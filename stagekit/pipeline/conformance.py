@@ -95,9 +95,14 @@ def check_stage(name: str) -> list[str]:
         problems += [f"stage '{name}' uses_prompts: {p}" for p in _lookup(PROMPT_REGISTRY, prompt)[1]]
     for parser in cls.uses_parsers:
         problems += [f"stage '{name}' uses_parsers: {p}" for p in _lookup(PARSER_REGISTRY, parser)[1]]
-    if issubclass(cls, LLMWorkflowStage) and not (cls.uses_prompts and cls.uses_parsers):
+    declares_prompts = cls.uses_prompts or cls.prompt_config_keys
+    declares_parsers = cls.uses_parsers or cls.parser_config_keys
+    if issubclass(cls, LLMWorkflowStage) and not (declares_prompts and declares_parsers):
         # the repro hash learns a workflow stage's instrument only from these
-        problems.append(f"stage '{name}': an LLMWorkflowStage declares uses_prompts and uses_parsers")
+        problems.append(
+            f"stage '{name}': an LLMWorkflowStage declares uses_prompts (or prompt_config_keys) "
+            f"and uses_parsers (or parser_config_keys)"
+        )
     both = sorted(set(cls.required_config) & set(cls.optional_config))
     if both:
         problems.append(f"stage '{name}': config keys both required and optional: {both}")

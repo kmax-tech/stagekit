@@ -321,7 +321,7 @@ class PipelineExecutor:
                 available.add(f"{stage_name}.{field}")
 
     def _validate_prompt_parser_declarations(self):
-        """Check that every uses_prompts/uses_parsers key resolves in its registry."""
+        """Check that every template and parser a stage declares or its config names resolves in its registry."""
         from stagekit.prompts.registry import PROMPT_REGISTRY
         from stagekit.parsers.registry import PARSER_REGISTRY
 
@@ -330,7 +330,10 @@ class PipelineExecutor:
             stage_type = resolve_stage_type(stage_cfg)
             stage_cls = get_stage_fn(stage_type)
 
-            for prompt_key in stage_cls.uses_prompts:
+            # the class's declarations and the names its config gives
+            # (prompt_config_keys / parser_config_keys)
+            override = stage_cfg.config_override
+            for prompt_key in [*stage_cls.uses_prompts, *stage_cls.configured_prompts(override)]:
                 try:
                     PROMPT_REGISTRY.get(prompt_key)
                 except KeyError:
@@ -340,7 +343,7 @@ class PipelineExecutor:
                         f"'{prompt_key}' is not in PROMPT_REGISTRY"
                     )
 
-            for parser_key in stage_cls.uses_parsers:
+            for parser_key in [*stage_cls.uses_parsers, *stage_cls.configured_parsers(override)]:
                 try:
                     PARSER_REGISTRY.get(parser_key)
                 except KeyError:

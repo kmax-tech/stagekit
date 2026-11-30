@@ -1,7 +1,8 @@
 import logging
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, List, Optional
+from typing import Any, ClassVar, List, Optional
 
 from stagekit.config.classes import AppConfig, PipelineStageConfig
 from stagekit.config.paths import project_path
@@ -112,6 +113,14 @@ class PipelineStage:
     # `uses_parsers` is not enforced.
     uses_prompts: List[str] = []
     uses_parsers: List[str] = []
+    # Config keys (in config_override) whose values name templates / parsers
+    # this stage sends: a name, a list of names, or a mapping whose values
+    # are names (``{form: template}``). Counted like uses_prompts /
+    # uses_parsers wherever those are: the send check, the instrument
+    # snapshot, preflight — so the YAML that chooses a template also
+    # declares it (``configured_prompts``, ``configured_parsers``).
+    prompt_config_keys: ClassVar[list[str]] = []
+    parser_config_keys: ClassVar[list[str]] = []
     table_method: str | None = None  # if set, this stage's metrics appear in table_summary
     eval_mode: str | None = None  # "cv" or "single_run" — how metrics were computed
     # config_override keys holding filesystem paths, checked at preflight
@@ -332,6 +341,24 @@ class PipelineStage:
     # ------------------------------------------------------------------
     # Pipeline data helpers
     # ------------------------------------------------------------------
+    @classmethod
+    def configured_prompts(cls, config_override: Mapping[str, Any] | None) -> list[str]:
+        """The templates CONFIG_OVERRIDE names under ``prompt_config_keys``, sorted.
+
+        Raises:
+            ValueError: For a value that is no name, list of names or mapping to names.
+        """
+        return names_in_config(config_override, cls.prompt_config_keys, "templates")
+
+    @classmethod
+    def configured_parsers(cls, config_override: Mapping[str, Any] | None) -> list[str]:
+        """The parsers CONFIG_OVERRIDE names under ``parser_config_keys``, sorted.
+
+        Raises:
+            ValueError: As ``configured_prompts``.
+        """
+        return names_in_config(config_override, cls.parser_config_keys, "parsers")
+
     def publish_output(self, ctx: StageContext, stage_name: str, field: str, values) -> None:
         """Record output in the pipeline data store, if enabled."""
         pipeline_data = ctx.artifacts.get("pipeline_data")
@@ -725,10 +752,12 @@ class LLMWorkflowStage(PipelineStage):
     @classmethod
     def declared_templates(cls, stage_cfg: PipelineStageConfig) -> set[str]:
         """The templates ``run_llm_step`` may send for *stage_cfg*: the class's
-        ``uses_prompts`` and the template of the stage's own ``llm_task``.
-        The global ``llm_task``'s template is not among them."""
+        ``uses_prompts``, those its config names (``configured_prompts``) and
+        the template of the stage's own ``llm_task``. The global
+        ``llm_task``'s template is not among them."""
         own = _stage_llm_task_template(stage_cfg)
-        return set(cls.uses_prompts) | ({own} if own else set())
+        configured = cls.configured_prompts(stage_cfg.config_override)
+        return set(cls.uses_prompts) | set(configured) | ({own} if own else set())
 
     def run_llm_step(
         self,
@@ -774,9 +803,12 @@ class LLMWorkflowStage(PipelineStage):
             own = _stage_llm_task_template(ctx.stage_cfg)
             problem = (
                 f"template '{prompt}' is not declared: neither in the class's "
-                f"uses_prompts={sorted(type(self).uses_prompts)} nor the stage's own "
-                f"llm_task template ({own!r}); the global llm_task's template is not "
-                f"allowed for a stage; add it to uses_prompts. Checked before this "
+                f"uses_prompts={sorted(type(self).uses_prompts)}, nor named by its "
+                f"config keys {type(self).prompt_config_keys} "
+                f"({self.configured_prompts(ctx.stage_cfg.config_override)}), nor the "
+                f"stage's own llm_task template ({own!r}); the global llm_task's template "
+                f"is not allowed for a stage; add it to uses_prompts or name it in the "
+                f"config. Checked before this "
                 f"template is sent, not in advance: earlier steps and stages have already run"
             )
             raise StageValidationError(stage_name, [problem])
@@ -813,6 +845,35 @@ class LLMWorkflowStage(PipelineStage):
             batch_size=batch_size,
             desc=f"{stage_name}:{label}",
         )
+
+
+def names_in_config(config_override: Mapping[str, Any] | None, keys: list[str], what: str) -> list[str]:
+    """The names CONFIG_OVERRIDE holds under KEYS — a name, a list of names, or a
+    mapping whose values are names — each once, sorted. A key that is absent
+    names nothing.
+
+    Raises:
+        ValueError: For a value of another shape, naming the key and WHAT it should name.
+    """
+    names: set[str] = set()
+    for key in keys:
+        value = (config_override or {}).get(key)
+        if value is None:
+            continue
+        if isinstance(value, str):
+            found = [value]
+        elif isinstance(value, Mapping):
+            found = list(value.values())
+        elif isinstance(value, (list, tuple)):
+            found = list(value)
+        else:
+            found = [value]
+        if not all(isinstance(n, str) and n for n in found):
+            raise ValueError(
+                f"config key {key} = {value!r}: names {what} as a string, a list or a mapping of names"
+            )
+        names.update(found)
+    return sorted(names)
 
 
 def _stage_llm_task_template(stage_cfg: PipelineStageConfig) -> str | None:

@@ -137,7 +137,8 @@ def instrument_snapshot(cfg_dict: dict) -> dict:
     the second on the first one's pinned path (NOTES.md 2026-09-24).
 
     Resolution per stage: the stage class's ``uses_prompts`` /
-    ``uses_parsers`` declarations, plus the template/parser of a stage's
+    ``uses_parsers`` declarations, the templates and parsers its config
+    names (``prompt_config_keys`` / ``parser_config_keys``), plus the template/parser of a stage's
     ``llm_task`` (loaded from config/llm_task/) and of the global
     ``llm_task`` fallback. Returns ``{"prompts": {name: version},
     "parsers": {name: cache_id}}``, or ``{}`` for a pipeline without any
@@ -191,6 +192,12 @@ def instrument_snapshot(cfg_dict: dict) -> dict:
         except (ValueError, KeyError):
             cls = None
         add(getattr(cls, "uses_prompts", None), getattr(cls, "uses_parsers", None))
+        if cls is not None and hasattr(cls, "configured_prompts"):
+            # the templates and parsers the stage's config names
+            # (prompt_config_keys / parser_config_keys); none for a stage
+            # without such keys, so its snapshot is unchanged
+            override = stage.get("config_override")
+            add(cls.configured_prompts(override), cls.configured_parsers(override))
         if stage.get("llm_task"):
             try:
                 add_task(load_named_config(stage["llm_task"], subdir="llm_task", cls=LLMConfig))
