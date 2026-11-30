@@ -440,7 +440,7 @@ class RunManager:
             llm_task_entry = stage_info.get("llm_task") or {}
 
             for safe_key, artifact_key in key_map.items():
-                file_path = ArtifactManager.artifact_file(stage_dir, safe_key)
+                file_path = ArtifactManager.file_of_stored_key(stage_dir, safe_key)
                 if file_path is None:
                     continue
 

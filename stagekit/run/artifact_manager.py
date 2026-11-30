@@ -108,8 +108,10 @@ class ArtifactManager:
         return stage_dir
 
     @staticmethod
-    def artifact_file(stage_dir: Path, safe_key: str) -> Path | None:
-        """The file holding the artifact stored under *safe_key*: rows (``.jsonl``),
+    def file_of_stored_key(stage_dir: Path, safe_key: str) -> Path | None:
+        """The file holding the artifact stored under *safe_key* — the file stem
+        from ``_keys.json`` (``rate__dot__answers``), not the logical key
+        ``resolve_artifact_path`` takes (``rate.answers``): rows (``.jsonl``),
         a JSON value (``.json``) or text (``.txt``), None when none exists."""
         for suffix in (".jsonl", ".json", ".txt"):
             path = stage_dir / f"{safe_key}{suffix}"
@@ -137,7 +139,7 @@ class ArtifactManager:
         key_map = load_json(keys_path)
         for safe_key, original_key in key_map.items():
             if original_key == artifact_key:
-                return self.artifact_file(stage_dir, safe_key)
+                return self.file_of_stored_key(stage_dir, safe_key)
         return None
 
     def load_artifact(self, stage_name: str, artifact_key: str) -> Any:
@@ -157,7 +159,7 @@ class ArtifactManager:
 
         data = {}
         for safe_key, original_key in key_map.items():
-            path = self.artifact_file(stage_dir, safe_key)
+            path = self.file_of_stored_key(stage_dir, safe_key)
             if path is not None:
                 data[original_key] = self.read_artifact_file(path)
         return data

@@ -274,6 +274,12 @@ class MyStage(PipelineStage):
                                          # the default. "table_method" is allowed on
                                          # every stage (table row + baseline pin method).
     _upstream_field: str | None = None   # artifact field dependency
+    uses_prompts: list[str] = []         # templates / parsers the stage sends (snapshot, send check)
+    uses_parsers: list[str] = []
+    prompt_config_keys: list[str] = []   # config_override keys whose values NAME the templates /
+    parser_config_keys: list[str] = []   # parsers sent ({form: template}); counted like uses_*
+    row_artifacts: list[str] = []        # provides_artifacts fields that are lists of records:
+                                         # written <stage>__dot__<field>.jsonl, one record per line
 
     @classmethod
     def check_stage_config(cls, stage_cfg, cfg) -> list[str]:
@@ -313,6 +319,15 @@ All artifact keys MUST be `"{stage_name}.{field}"`. The executor merges into a g
 3. **`ctx.artifacts["stage.field"]`** — aggregate stage outputs (predictions, feature dicts, scores)
 
 ### Available Stage Types
+
+**Core** (in stagekit, no topic needed; `stagekit/stages/pairwise.py`):
+`pairwise_choice` (each record's two options asked in every form of
+`prompts_by_form` and both orders; row artifact `choices` with raw answer,
+letter, chosen option, sha256 of the prompt sent), `bradley_terry`
+(folds the upstream `choices` over both orders and fits log-strengths per
+`group_by` group; `iters` and `prior` required; row artifact `strengths`).
+Core parsers: `ab_letter` (A or B only when the whole answer is that
+letter, emphasis, quotes and trailing punctuation allowed: `**B**`, `A.`), `answer_text` (the text unchanged). Neither repairs an answer.
 
 **Canonical loaders** (raw -> CanonicalRecord):
 `fallacies_canonical`, `arg_microtexts_canonical`, `big_bench_canonical`,

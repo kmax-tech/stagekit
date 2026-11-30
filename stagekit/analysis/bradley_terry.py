@@ -65,8 +65,10 @@ def bradley_terry(
 def fold_orders(rows: Iterable[Mapping], *, group_by: Sequence[str]) -> tuple[dict[PairKey, float], list[PairKey]]:
     """One preference per pair: the share of readable calls choosing the first option, averaged over both orders.
 
-    ROWS are ``pairwise_choice`` rows (``first``, ``second``, ``order``,
-    ``chosen``) plus the GROUP_BY fields. ``pref = (P(first | lr) +
+    ROWS are ``pairwise_choice`` rows plus the GROUP_BY fields. Two kinds of
+    "first": the fields ``first`` and ``second`` hold the two options' ids
+    (``c1``, ``n1``); ``chosen`` holds the literal ``"first"`` or
+    ``"second"``, naming which of those two fields the answer picked. ``pref = (P(first | lr) +
     P(first | rl)) / 2``; a slot preference — A chosen whatever stands
     there — gives 0.5. A pair counts only when both orders have at least
     one readable call (``chosen`` not None): a one-order share is not

@@ -40,7 +40,9 @@ class ABLetterParser(BaseResponseParser):
     """The letter an A/B answer gives: ``{"letter": "A" | "B" | None}``.
 
     A or B only when the whole answer, stripped of surrounding white space,
-    is that letter (``BARE_LETTER``); anything else — a sentence, lower case,
+    is that letter — markdown emphasis, quotes and trailing punctuation
+    around it allowed: ``**B**``, ``'B'!``, ``A.`` (``BARE_LETTER``);
+    anything else — a sentence, lower case,
     "Answer: A", an empty answer — is None, an unreadable answer and no
     failed call. A different reading rule is a research decision: register
     a parser of your own with the same ``{"letter": ...}`` shape.

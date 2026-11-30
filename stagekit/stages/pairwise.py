@@ -114,7 +114,8 @@ class PairwiseChoiceStage(LLMWorkflowStage):
         turn each result into a row (``_row``) · 2 refuse duplicate row ids · 3 return the rows.
 
         Ends early: a record without a named field raises KeyError (1); a lost call — no answer —
-        raises RuntimeError (1); two rows under one id raise ValueError (2).
+        raises RuntimeError (1); a parser result without ``letter`` raises ValueError (1); two rows
+        under one id raise ValueError (2).
         """
         stage_name = ctx.stage_cfg.name
         co = self.get_config(ctx.stage_cfg)  # 0
