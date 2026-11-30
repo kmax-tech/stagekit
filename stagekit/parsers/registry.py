@@ -3,9 +3,12 @@ from typing import Dict, Type
 from stagekit.parsers.base import BaseResponseParser
 from stagekit.utils.registry import LazyRegistry
 
-#: The framework has no parsers of its own; a topic adds its entries
-#: when loaded (stagekit/run/topics.py).
-PARSER_MODULE_MAP: Dict[str, str] = {}
+#: The framework's own parsers (plain-text answers, stagekit/parsers/answers.py);
+#: a topic adds its entries when loaded (stagekit/run/topics.py).
+PARSER_MODULE_MAP: Dict[str, str] = {
+    "answer_text": "stagekit.parsers.answers",
+    "ab_letter": "stagekit.parsers.answers",
+}
 
 PARSER_REGISTRY = LazyRegistry("parser", PARSER_MODULE_MAP)
 
