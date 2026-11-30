@@ -70,8 +70,12 @@ def config_topics(config_dir: Path | None = None) -> tuple[str, ...]:
 
     For code that needs the registries before or without composing a run
     config: the experiment runner before it builds combos, the repro hash
-    of a stored config that names no topics.
+    of a stored config that names no topics. Without *config_dir*, a
+    project root that has no ``config/config.yaml`` (an experiment area
+    composing its own config directory) names no topics: ``()``.
     """
+    if config_dir is None and not (s.CONFIG_DIR / "config.yaml").is_file():
+        return ()
     return tuple(_compose_root([], config_dir).topics)
 
 

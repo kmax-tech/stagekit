@@ -98,3 +98,16 @@ def test_a_variable_naming_no_directory_is_refused(monkeypatch, tmp_path):
             paths.find_project_root()
     finally:
         paths.reset_project_root()
+
+
+def test_an_area_without_topics_and_without_a_root_config_has_a_fingerprint(repo):
+    """argmining27 area 16 rebuilt from core stages (2026-11-30): topics: [],
+    no config/config.yaml at the root; the instrument snapshot asked the root
+    config for its topics and raised FileNotFoundError. A root without its
+    own config names no topics."""
+    from stagekit.analysis.repro_hash import compute_repro_hash
+    from stagekit.run.utils import config_topics
+
+    cfg = compose_app_config([], config_dir=_write(repo, AREA_CONFIG))
+    assert config_topics() == ()
+    assert compute_repro_hash(cfg).startswith("v3-")

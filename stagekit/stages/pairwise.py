@@ -125,7 +125,7 @@ class PairwiseChoiceStage(LLMWorkflowStage):
         for form, template_name in co["prompts_by_form"].items():  # 1
             tasks = self._tasks(records, form, co)
             step = self.run_llm_step(model, prompt=template_name, parser=co["parser"],
-                                     tasks=[task["fields"] for task in tasks], ctx=ctx, label=f"{stage_name}:{form}",
+                                     tasks=[task["fields"] for task in tasks], ctx=ctx, label=template_name,
                                      batch_size=co.get("batch_size"))
             rows += [self._row(task, template_name, co["parser"], result) for task, result in zip(tasks, step, strict=True)]
             results += step
