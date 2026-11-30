@@ -3,7 +3,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-from stagekit.utils.serialization import load_json, load_json_safe, save_json
+from stagekit.utils.serialization import load_json, load_json_safe, save_json, save_jsonl
 
 
 STAGE_OUTPUTS_DIRNAME = "stage_outputs"
@@ -63,7 +63,23 @@ class ArtifactManager:
     # Artifact persistence
     # -------------------------------------------------
 
-    def save_stage_artifacts(self, stage_name: str, artifacts: dict):
+    def save_stage_artifacts(
+        self, stage_name: str, artifacts: dict, row_keys: frozenset[str] | set[str] = frozenset(),
+    ) -> Path:
+        """Write each artifact of *artifacts* to the stage's directory, with ``_keys.json``.
+
+        An artifact whose key is in *row_keys* (the stage's ``row_artifacts``)
+        is written one record per line, ``<key>.jsonl`` — the shape labkit's
+        recheck reads; every other one as an indented ``<key>.json``, or as
+        ``<key>.txt`` when it is no JSON value.
+
+        Raises:
+            KeyError: A key in *row_keys* the stage did not return.
+            TypeError: A row artifact that is no list of records (dicts).
+        """
+        missing = sorted(set(row_keys) - set(artifacts))
+        if missing:
+            raise KeyError(f"{stage_name}: row artifacts {missing} were not returned by the stage")
         stage_dir = self.stage_dir(stage_name)
 
         key_map = {}  # filename_stem -> original_key
@@ -73,11 +89,15 @@ class ArtifactManager:
                 continue
 
             safe_key = key.replace(".", "__dot__")
-            out_path = stage_dir / f"{safe_key}.json"
             key_map[safe_key] = key
 
+            if key in row_keys:
+                if not (isinstance(val, list) and all(isinstance(r, dict) for r in val)):
+                    raise TypeError(f"{key} is a row artifact but no list of records: {type(val).__name__}")
+                save_jsonl(val, stage_dir / f"{safe_key}.jsonl", sidecar_hash=False)
+                continue
             try:
-                save_json(val, out_path)
+                save_json(val, stage_dir / f"{safe_key}.json")
             except TypeError:
                 (stage_dir / f"{safe_key}.txt").write_text(str(val), encoding="utf-8")
 
@@ -86,6 +106,27 @@ class ArtifactManager:
             save_json(key_map, stage_dir / "_keys.json")
 
         return stage_dir
+
+    @staticmethod
+    def artifact_file(stage_dir: Path, safe_key: str) -> Path | None:
+        """The file holding the artifact stored under *safe_key*: rows (``.jsonl``),
+        a JSON value (``.json``) or text (``.txt``), None when none exists."""
+        for suffix in (".jsonl", ".json", ".txt"):
+            path = stage_dir / f"{safe_key}{suffix}"
+            if path.exists():
+                return path
+        return None
+
+    @staticmethod
+    def read_artifact_file(path: Path) -> Any:
+        """The artifact in *path*: a list of records for ``.jsonl``, the JSON value
+        for ``.json``, the text otherwise."""
+        text = path.read_text(encoding="utf-8")
+        if path.suffix == ".jsonl":
+            return [json.loads(line) for line in text.splitlines() if line]
+        if path.suffix == ".json":
+            return json.loads(text)
+        return text
 
     def resolve_artifact_path(self, stage_name: str, artifact_key: str) -> Path | None:
         """Return the on-disk path for an artifact by its logical key, or None."""
@@ -96,22 +137,13 @@ class ArtifactManager:
         key_map = load_json(keys_path)
         for safe_key, original_key in key_map.items():
             if original_key == artifact_key:
-                json_path = stage_dir / f"{safe_key}.json"
-                if json_path.exists():
-                    return json_path
-                txt_path = stage_dir / f"{safe_key}.txt"
-                if txt_path.exists():
-                    return txt_path
+                return self.artifact_file(stage_dir, safe_key)
         return None
 
     def load_artifact(self, stage_name: str, artifact_key: str) -> Any:
         """Load a single artifact by its logical key, or None if missing."""
         path = self.resolve_artifact_path(stage_name, artifact_key)
-        if path is None:
-            return None
-        if path.suffix == ".json":
-            return json.loads(path.read_text(encoding="utf-8"))
-        return path.read_text(encoding="utf-8")
+        return None if path is None else self.read_artifact_file(path)
 
     def load_stage_artifacts(self, stage_name: str):
         stage_dir = self.dir / stage_name
@@ -125,10 +157,7 @@ class ArtifactManager:
 
         data = {}
         for safe_key, original_key in key_map.items():
-            json_path = stage_dir / f"{safe_key}.json"
-            txt_path = stage_dir / f"{safe_key}.txt"
-            if json_path.exists():
-                data[original_key] = json.loads(json_path.read_text(encoding="utf-8"))
-            elif txt_path.exists():
-                data[original_key] = txt_path.read_text(encoding="utf-8")
+            path = self.artifact_file(stage_dir, safe_key)
+            if path is not None:
+                data[original_key] = self.read_artifact_file(path)
         return data

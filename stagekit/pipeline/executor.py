@@ -548,7 +548,9 @@ class PipelineExecutor:
         validate_stage_artifacts(stage_name, result, stage_instance, stage_cfg, self.cfg)
 
         # Persist through RunManager
-        self.run_manager.save_stage_outputs(stage_name, result.metrics, result.artifacts)
+        # the stage's row artifacts are written one record per line (JSONL)
+        row_keys = frozenset(f"{stage_name}.{field}" for field in stage_instance.row_artifacts)
+        self.run_manager.save_stage_outputs(stage_name, result.metrics, result.artifacts, row_keys=row_keys)
         self.run_manager.mark_stage_completed(stage_name)
         table_info = None
         tm = getattr(stage_instance, "table_method", None)

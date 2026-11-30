@@ -57,7 +57,7 @@ import yaml
 
 import stagekit.config.paths as paths
 from stagekit.run.artifact_manager import ArtifactManager
-from stagekit.utils.serialization import compute_file_hash, load_json, load_json_safe
+from stagekit.utils.serialization import compute_file_hash, load_json_safe
 
 logger = logging.getLogger(__name__)
 
@@ -421,7 +421,8 @@ def load(pin: Pin, artifact_key: str, *, project_root: Path | None = None) -> An
         context=f"Pinned artifact integrity check failed (pin '{pin.coordinate}')",
         remedy="Re-pin the run if the change is intended: python -m scripts.pin <run_dir> <coordinate>",
     )
-    return load_json(path)
+    # rows (.jsonl), a JSON document or text, as the run wrote it
+    return ArtifactManager.read_artifact_file(path)
 
 
 def check_preload(

@@ -281,9 +281,13 @@ class RunManager:
     # Stage outputs
     # =================================================
 
-    def save_stage_outputs(self, stage_name: str, metrics: dict, artifacts: dict):
+    def save_stage_outputs(
+        self, stage_name: str, metrics: dict, artifacts: dict, row_keys: frozenset[str] = frozenset(),
+    ):
+        """Save the stage's metrics and artifacts; *row_keys* are written one
+        record per line (``ArtifactManager.save_stage_artifacts``)."""
         self.metrics.save_stage_metrics(stage_name, metrics)
-        stage_dir = self.artifacts.save_stage_artifacts(stage_name, artifacts)
+        stage_dir = self.artifacts.save_stage_artifacts(stage_name, artifacts, row_keys=row_keys)
 
         if self.tracker:
             self.tracker.log_metrics(metrics, prefix=f"{stage_name}/")
@@ -436,11 +440,9 @@ class RunManager:
             llm_task_entry = stage_info.get("llm_task") or {}
 
             for safe_key, artifact_key in key_map.items():
-                file_path = stage_dir / f"{safe_key}.json"
-                if not file_path.exists():
-                    file_path = stage_dir / f"{safe_key}.txt"
-                    if not file_path.exists():
-                        continue
+                file_path = ArtifactManager.artifact_file(stage_dir, safe_key)
+                if file_path is None:
+                    continue
 
                 parts = artifact_key.split(".", 1)
                 entries.append({

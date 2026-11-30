@@ -121,6 +121,11 @@ class PipelineStage:
     # declares it (``configured_prompts``, ``configured_parsers``).
     prompt_config_keys: ClassVar[list[str]] = []
     parser_config_keys: ClassVar[list[str]] = []
+    # Artifacts (field names, as in provides_artifacts) that are lists of
+    # records, written one record per line as <stage>__dot__<field>.jsonl —
+    # the shape labkit's recheck reads; read back as lists by ArtifactManager.
+    # Every other artifact is an indented .json document, as before.
+    row_artifacts: ClassVar[list[str]] = []
     table_method: str | None = None  # if set, this stage's metrics appear in table_summary
     eval_mode: str | None = None  # "cv" or "single_run" — how metrics were computed
     # config_override keys holding filesystem paths, checked at preflight
