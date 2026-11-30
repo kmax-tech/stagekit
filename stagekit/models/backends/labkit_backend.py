@@ -11,8 +11,8 @@ Without a binding, a call goes to the model uncached.
 
 Parsing stays in stagekit (``LLMBaseModel``): the cache holds raw answers,
 so a corrected parser applies to them at once. stagekit's own cache of
-parsed results is the wrong second store here — run with
-``meta.enable_cache=false``. A retry after a parse failure reads the same
+parsed answers (``meta.enable_cache``) is the wrong second store here:
+building a model on this backend with it on raises ValueError. A retry after a parse failure reads the same
 stored answer again (labkit keys no attempt), so ``meta.max_retries=0``
 says what happens; labkit retries transport errors itself.
 
@@ -60,6 +60,12 @@ def answers_through(cache: Cache) -> Generator[None, None, None]:
     finally:
         with _bound_lock:
             del _bound["cache"]
+
+
+def labkit_cache_bound() -> bool:
+    """Whether a labkit cache is bound (`answers_through`): then every call of
+    this backend goes through it, else to the model uncached."""
+    return "cache" in _bound
 
 
 @register_backend("labkit")

@@ -90,6 +90,17 @@ def _build_run_inputs(cfg: AppConfig) -> dict:
     return inputs
 
 
+def answer_sources(cfg: AppConfig) -> str:
+    """Where the run's answers come from, in one line for the run log: stagekit's
+    cache of parsed answers (``meta.enable_cache``, with its mode) and whether a
+    labkit cache of raw answers is bound (``labkit_backend.answers_through``)."""
+    from stagekit.models.backends.labkit_backend import labkit_cache_bound
+
+    own = f"on (mode {cfg.meta.cache_mode})" if cfg.meta.enable_cache else "off"
+    labkit = "bound" if labkit_cache_bound() else "none bound"
+    return f"stagekit's cache of parsed answers: {own}; labkit cache of raw answers: {labkit}"
+
+
 def _log_and_save_run_inputs(cfg: AppConfig, run_dir: Path) -> None:
     """Log compact run summary and save run_inputs.yaml to run directory."""
     inputs = _build_run_inputs(cfg)
@@ -115,6 +126,7 @@ def _log_and_save_run_inputs(cfg: AppConfig, run_dir: Path) -> None:
         for k, v in inputs["preload_expect"].items():
             lines.append(f"    {k}: {v}")
     lines.append(f"  Stages:        {' -> '.join(inputs['stages'])}")
+    lines.append(f"  Answers:       {answer_sources(cfg)}")
 
     logger.info("Run inputs:\n%s", "\n".join(lines))
 

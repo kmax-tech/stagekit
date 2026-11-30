@@ -36,6 +36,15 @@ class GenericLLMModel(LLMBaseModel):
         # -----------------------------
         # Cache — independent of llm_task
         # -----------------------------
+        # stagekit's cache of parsed answers, not labkit's cache of raw
+        # answers: on the labkit backend the latter holds every answer and
+        # the former would be a second store a corrected parser never reaches.
+        if meta_cfg and meta_cfg.enable_cache and model_cfg.backend == "labkit":
+            raise ValueError(
+                "model.backend 'labkit' answers through labkit's cache of raw answers; "
+                "stagekit's cache of parsed answers would be a second store — "
+                "set meta.enable_cache=false"
+            )
         if meta_cfg and meta_cfg.enable_cache:
             self.cache = LLMCache.get(project_path(meta_cfg.cache_dir))
         else:

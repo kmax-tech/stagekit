@@ -206,6 +206,9 @@ class MetaConfig:
     data_config: str = ""
     pipeline_config: str = ""
 
+    # stagekit's own cache of parsed answers (cache_dir), not labkit's cache
+    # of raw answers that the labkit backend reads when a labkit cache is
+    # bound (labkit_backend.answers_through); must be false on that backend.
     enable_cache: bool = True
     cache_dir: str = "data/cache/llm"
     # How the LLM cache is used: "normal" | "replay"

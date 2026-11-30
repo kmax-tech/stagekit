@@ -133,3 +133,25 @@ def test_a_set_token_cap_is_run_identity_an_unset_one_leaves_stored_hashes():
 
     assert params(None) == {}
     assert params(4096) == {"max_tokens": 4096}
+
+
+def test_stagekit_s_cache_of_parsed_answers_is_refused_on_the_labkit_backend(tmp_path):
+    """Two caches, one word: labkit's cache holds the raw answers; stagekit's
+    (meta.enable_cache) would be a second store that a corrected parser
+    never reaches. Refused when the model is built, so a stage's own model
+    is covered too."""
+    from stagekit.models.llm_model import GenericLLMModel
+
+    with pytest.raises(ValueError, match=r"stagekit's cache of parsed answers .*meta\.enable_cache=false"):
+        GenericLLMModel(model_cfg(backend="labkit"), None, meta_cfg(enable_cache=True, cache_dir=str(tmp_path)))
+    assert GenericLLMModel(model_cfg(backend="labkit"), None, meta_cfg(enable_cache=False)).cache is None
+
+
+def test_the_run_log_says_where_answers_come_from():
+    from stagekit.config.classes import AppConfig, MetaConfig
+    from stagekit.main_pipeline import answer_sources
+
+    cfg = AppConfig(meta=MetaConfig(enable_cache=False), model=model_cfg(backend="labkit"))
+    assert answer_sources(cfg) == "stagekit's cache of parsed answers: off; labkit cache of raw answers: none bound"
+    with answers_through(FakeCache()):
+        assert answer_sources(cfg).endswith("labkit cache of raw answers: bound")
