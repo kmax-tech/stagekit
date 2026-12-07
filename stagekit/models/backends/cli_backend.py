@@ -32,7 +32,11 @@ logger = logging.getLogger(__name__)
 #: (LLMBackend.timeout_from_env).
 DEFAULT_CLI_TIMEOUT_S = 300
 
-_SANDBOX = Path(tempfile.gettempdir()) / "fallacy-detection-cli-sandbox"
+# The CLI tells the model its working directory, so the name says nothing
+# about the task: under "fallacy-detection-cli-sandbox" claude-haiku-4-5
+# answered "Given that your directory is named ..., I'm guessing this might
+# be an academic exercise" (tests/fixtures/casa/chat-answers-claude-haiku-4-5.jsonl).
+_SANDBOX = Path(tempfile.gettempdir()) / "stagekit-cli"
 
 
 class _CliBackend(LLMBackend):
