@@ -55,3 +55,9 @@ CASA (Liu, Feng & Chang, NAACL 2024: Suffizienz eines Arguments über kontrafakt
 
 - ~~`stagekit/run/pins.py` nennt Stufennamen von Themen im Kern~~ — behoben am 7.12. (`89633a0`): Jedes Thema nennt seine Stufen, deren Ergebnisse ein anderer Lauf übernehmen darf, selbst (`PUBLISHER_STAGE_TYPES` am Themenmodul); mit `stagekit_casa` allein lassen sich die beiden CASA-Ergebnisse festhalten. fallacy-detection nennt seine sieben (dort `7269fffe`), `scripts.pin --list` zeigt 44 Einträge, keiner defekt.
 - ~~`BASELINE_PREDICTION_STAGES` in `stagekit/run/pins.py` nennt vier Stufennamen aus fallacy-detection~~ — behoben am 7.12.: Auch diese Liste steht jetzt am Themenmodul; ein Projekt mit eigenen Baseline-Stufen nennt sie dort und kann deren Vorhersagen unter `baseline.predictions` festhalten. In fallacy-detection geprüft: alle 18 festgehaltenen Baseline-Läufe bieten dieselbe Datei mit derselben Prüfsumme an wie ihr Eintrag, darunter die sechs mit dem alten Stufennamen `ex_combined_binary`.
+
+## Notiert, nicht geplant
+
+### Audit 2026-12-07
+
+Register mit 25 Befunden und zehn offenen Punkten: `dev/AUDIT-2026-12-07.md`. Zuerst zu entscheiden, vor dem ersten CASA-Lauf im Paper-Labor: Punkt 1 dort (ein CASA-Ergebnis kann still falsch sein, wenn eine Prämisse ohne Kontext bleibt, das NLI-Modell andere Labelnamen hat oder die Behauptung sich nicht verneinen ließ).
