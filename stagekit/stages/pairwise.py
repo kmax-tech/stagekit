@@ -17,6 +17,14 @@ the row artifact ``choices`` (JSONL):
     letter        "A" | "B" | None, by the stage's ``parser`` (``{"letter": ...}``)
     chosen        "first" | "second" | None — the option the letter picked
     finish_reason as the backend reported it
+    attempts      passes of stagekit's retry loop until an answer parsed
+                  (``LLMCallResult.attempts``): 1 when the first answer
+                  did; each answer that did not parse and each backend
+                  error adds one, without saying which. An answer the
+                  labkit backend read from labkit's cache counts like one
+                  the model gave; labkit's own transport retries inside one
+                  pass are not counted. 0 for a hit in stagekit's cache of
+                  parsed answers
     + keep_fields copied from the record
 """
 
@@ -195,7 +203,8 @@ class PairwiseChoiceStage(LLMWorkflowStage):
         prompt = PromptRenderer.render(get_prompt(template_name), fields)
         letter = result.value["letter"]
         return {**row, "prompt_sha256": hashlib.sha256(prompt.encode()).hexdigest(), "answer": result.raw_response,
-                "letter": letter, "chosen": chosen_option(row["order"], letter), "finish_reason": result.finish_reason}
+                "letter": letter, "chosen": chosen_option(row["order"], letter), "finish_reason": result.finish_reason,
+                "attempts": result.attempts}
 
 
 @register_stage("bradley_terry")

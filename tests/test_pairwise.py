@@ -73,7 +73,8 @@ class _AnsweringModel:
                 out.append(LLMCallResult(success=False, error="timeout", error_type="transport"))
                 continue
             raw = self.answer(prompt)
-            out.append(LLMCallResult(value=parser.parse(raw), success=True, raw_response=raw, finish_reason="stop"))
+            out.append(LLMCallResult(value=parser.parse(raw), success=True, raw_response=raw, finish_reason="stop",
+                                     attempts=2))
         return out
 
 
@@ -127,7 +128,7 @@ def test_each_form_and_both_orders_give_one_row_per_call(tmp_path, prompts):
         "answer": "A", "letter": "A", "chosen": "first"}
     assert (rl["letter"], rl["chosen"]) == ("A", "second")
     assert lr["prompt_sha256"] == hashlib.sha256(model.prompts[0].encode()).hexdigest()
-    assert (lr["draw"], lr["c"], lr["finish_reason"]) == ("d1", 1, "stop")
+    assert (lr["draw"], lr["c"], lr["finish_reason"], lr["attempts"]) == ("d1", 1, "stop", 2)
     assert result.metrics["count"] == 4
 
 
