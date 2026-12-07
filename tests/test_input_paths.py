@@ -43,8 +43,8 @@ def project(monkeypatch, tmp_path):
 
 
 class _Join(PipelineStage):
-    input_path_config_keys = ["taxonomy_path", "gold_path"]  # noqa: RUF012 — the stage API declares class-level lists
-    output_path_config_keys = ["report_path"]  # noqa: RUF012
+    input_path_config_keys = ["taxonomy_path", "gold_path"]
+    output_path_config_keys = ["report_path"]
 
 
 @pytest.fixture()

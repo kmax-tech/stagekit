@@ -45,7 +45,7 @@ class TestScoresReader:
 
     def test_frozen(self):
         scores = Scores.from_artifact(_scores_dict())
-        with pytest.raises(Exception):
+        with pytest.raises(Exception):  # noqa: B017 — any refusal to assign counts
             scores.f1 = 0.0  # type: ignore[misc]
 
 

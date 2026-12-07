@@ -101,6 +101,4 @@ Which artifacts a run offers follows from the loaded topics' `PUBLISHER_STAGE_TY
 
 ## Checks in this repository
 
-```bash
-python -m pytest tests/ -q
-```
+`dev/check` runs `ruff check`, `pyright` and `pytest tests/` and exits 0 only when all three pass; linked as `.git/hooks/pre-commit` it runs before every commit. A module that imports the package of an optional extra at the top is exempt from the import test while that extra is not installed (`NEEDS_EXTRA` in `tests/test_architecture.py`).

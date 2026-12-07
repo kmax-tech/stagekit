@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# The repository's own check: style, types, tests. Exit 0 only when all three pass.
+#
+# Usage:
+#     dev/check                                        # run by hand
+#     ln -s ../../dev/check .git/hooks/pre-commit      # run before every commit
+#
+# Uses the project's .venv for ruff and pytest when it exists, else the
+# tools on PATH; pyright comes from PATH (pyrightconfig.json).
+set -euo pipefail
+cd "$(git rev-parse --show-toplevel)"
+bin=""; [ -x .venv/bin/python ] && bin=".venv/bin/"
+"${bin}ruff" check stagekit stagekit_casa tests
+pyright
+"${bin}python" -m pytest tests/ -q

@@ -655,7 +655,7 @@ class LLMBaseModel(BaseModel, ABC):
             # The caller's error, the same for every item: not an answer
             # to ask again (propagated by _single_attempt).
             raise
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001 — any other parser error is an unreadable answer, recorded and asked again
             error = str(e)
 
         repaired = repair is not None and repair.repaired
@@ -809,7 +809,7 @@ class LLMBaseModel(BaseModel, ABC):
             # replay stand-in was called, which _execute_llm_call rules out.
             # ParserContractError: the parser lacks a field it needs.
             raise
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001 — backends raise assorted types; classified and recorded per attempt
             error_type = self._classify_backend_error(e)
             self.llm_stats.record_error(f"{ctx.backend_name}:{error_type}")
             logger.error("%s error [%s]: %s", ctx.backend_name, error_type, e)

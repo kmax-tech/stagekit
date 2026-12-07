@@ -87,7 +87,7 @@ class RunTracker:
             return
 
         try:
-            import mlflow
+            import mlflow  # pyright: ignore[reportMissingImports] — extra "tracking"
         except ImportError:
             logger.warning("MLflow not installed; skipping MLflow tracking.")
             return
@@ -109,7 +109,7 @@ class RunTracker:
             return
 
         try:
-            import wandb
+            import wandb  # pyright: ignore[reportMissingImports] — extra "tracking"
         except ImportError:
             logger.warning("Weights & Biases not installed; skipping W&B tracking.")
             return

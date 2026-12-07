@@ -104,7 +104,7 @@ def given_context(record: dict, field: str) -> str | None:
     value = record[field]
     if not isinstance(value, str):
         # ValueError like every other bad record of this stage, so a caller catches one type
-        raise ValueError(f"record {rid!r}: {field!r} must be a string, got {value!r}")  # noqa: TRY004
+        raise ValueError(f"record {rid!r}: {field!r} must be a string, got {value!r}")
     return value.strip() or None
 
 

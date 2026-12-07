@@ -10,7 +10,8 @@ Architecture: `docs/architecture.md`. Code style: `docs/coding-style.md`. Why ha
 
 ```bash
 pip install -e .            # or -e .[bert,tracking]
-python -m pytest tests/ -q
+dev/check                    # style (ruff), types (pyright), tests; exit 0 only when all pass
+ln -s ../../dev/check .git/hooks/pre-commit   # once per clone: run it before every commit
 ```
 
 ## Topics shipped with stagekit

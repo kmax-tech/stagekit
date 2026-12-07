@@ -670,7 +670,7 @@ class LLMBatchStage(PipelineStage):
         if tasks:
             try:
                 self.debug_prompt(model, [r for _, r in selected], tasks, ctx)
-            except Exception as e:
+            except Exception as e:  # noqa: BLE001 — the debug file is a convenience; its failure must not stop the stage
                 logger.warning("%s: prompt debug rendering failed: %s", stage_name, e)
 
         results = run_llm_batched(
@@ -850,7 +850,7 @@ class LLMWorkflowStage(PipelineStage):
                     output_dir=ctx.stage_dir,
                     label=label,
                 )
-            except Exception as e:
+            except Exception as e:  # noqa: BLE001 — as above: a failed debug file does not stop the step
                 logger.warning(
                     "%s: prompt debug rendering failed (%s): %s",
                     stage_name, label, e,

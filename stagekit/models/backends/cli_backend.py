@@ -74,6 +74,7 @@ class _CliBackend(LLMBackend):
                 text=True,
                 timeout=self.timeout,
                 cwd=str(_SANDBOX),
+                check=False,  # the return code is read below
             )
         except subprocess.TimeoutExpired:
             raise RuntimeError(

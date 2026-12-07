@@ -273,7 +273,7 @@ class TestConcurrentRace:
 
         def worker(thread_id):
             barrier.wait()  # all threads start simultaneously
-            value, was_cached = cache.get_or_set(
+            value, _was_cached = cache.get_or_set(
                 key=key, slot=0, prompt="hello",
                 value=f"thread_{thread_id}",
                 **SLOT_DEFAULTS,
@@ -642,7 +642,7 @@ class TestThinkingSlot:
             "prompt_hash": "x", "answers": {"0": {"old": True}},
         }}}), encoding="utf-8")
 
-        value, was_cached = cache.get_or_set(
+        _value, was_cached = cache.get_or_set(
             key=key, prompt="hello", slot=1, value={"new": True},
             raw="answer", thinking="trace", **SLOT_DEFAULTS,
         )

@@ -60,7 +60,13 @@ CASA (Liu, Feng & Chang, NAACL 2024: Suffizienz eines Arguments über kontrafakt
 
 ### Audit 2026-12-07
 
-Register mit 25 Befunden und zehn offenen Punkten: `dev/AUDIT-2026-12-07.md`. Zuerst zu entscheiden, vor dem ersten CASA-Lauf im Paper-Labor: Punkt 1 dort (ein CASA-Ergebnis kann still falsch sein, wenn eine Prämisse ohne Kontext bleibt, das NLI-Modell andere Labelnamen hat oder die Behauptung sich nicht verneinen ließ).
+Alle zehn Punkte des Registers `dev/AUDIT-2026-12-07.md` sind am 7.12. bearbeitet; der Abschnitt „Stand der Behebung“ dort nennt je Befund den Commit. `dev/check` (ruff, pyright, pytest) läuft als Hook vor jedem Commit und ist grün (660 Tests). Offen geblieben:
+
+- Kein Lauf mit einem echten Modell seit den Änderungen, weder für CASA noch für den Ausführer. Seit `dacd827` bekommt nur eine Stufe ein Modell, die `requires_model` anmeldet; eine Themen-Stufe, die eines benutzt, ohne es anzumelden, scheitert beim ersten Zugriff.
+- `/Users/max/projects/fallacy-detection/src/parsers/tournament.py:48` wirft bei einem fehlenden Feld weiter `ValueError` statt `ParserContractError` und wird deshalb weiter wiederholt.
+- Ein Tippfehler in `BASELINE_PREDICTION_STAGES` eines Themas fällt beim Laden nicht auf (alte Laufnamen sind dort erlaubt).
+- Entscheidungen, die im Code vermerkt sind: Die Kennzahlen `premise_stages`, `stages_short`, `stages_duplicate_context`, `stages_negation_unchanged` und `ps_mean` behalten ihre Namen, weil das registrierte Protokoll `/Users/max/projects/fallacy-detection/config/experiments/casa/PROTOCOL-casa-repro.md` sie nennt. Der Laufindex rechnet eine fehlende Laufkennung neu, das Pinnen lehnt einen solchen Lauf ab.
+- `stagekit/models/bert_text.py` wird im `.venv` ohne das Extra `bert` nicht importgeprüft (`NEEDS_EXTRA` in `tests/test_architecture.py`).
 
 Doppelungen ohne abweichendes Verhalten, beim Zusammenlegen am 7.12. liegen gelassen (Nummern und Fundstellen in `dev/audit-2026-12-07-homes.md`, Tabelle 1):
 

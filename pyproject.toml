@@ -56,8 +56,15 @@ stagekit_casa = ["prompt_templates/*.txt"]
 extend-exclude = []
 
 [tool.ruff.lint]
-# E402: lazy imports of heavy dependencies (see stagekit/pipeline/registry.py).
-ignore = ["E402"]
+ignore = [
+    "E402",    # lazy imports of heavy dependencies (see stagekit/pipeline/registry.py)
+    "RUF012",  # a stage declares its contract as class-level lists and dicts, read and never mutated (stagekit/stages/base.py)
+    "C408",    # dict(a=1) for keyword-shaped fixtures reads as the call it stands for
+    "TRY004",  # a config value of the wrong type is a ValueError here; callers and tests catch that
+    "SIM102",  # nested ifs kept where each condition carries its own comment
+    "SIM117",  # nested with blocks kept where the outer one is the fixture
+    "ISC004",  # a message split over two lines inside a one-element list
+]
 
 [tool.ruff.lint.per-file-ignores]
 "**/__init__.py" = ["F401"]

@@ -124,7 +124,7 @@ def test_a_labkit_without_redraw_ends_the_retry_instead_of_reading_the_same_answ
         )
     assert cache.calls == 1
     assert (result.success, result.attempts, result.error_type) == (False, 2, "backend_contract")
-    assert "redraw" in result.error
+    assert "redraw" in (result.error or "")
 
 
 def test_a_corrupt_entry_stops_too():

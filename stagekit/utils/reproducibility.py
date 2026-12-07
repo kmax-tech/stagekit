@@ -60,14 +60,14 @@ def _collect_git_info() -> dict[str, Any]:
     try:
         sha = subprocess.run(
             ["git", "rev-parse", "HEAD"],
-            capture_output=True, text=True, timeout=5,
+            capture_output=True, text=True, timeout=5, check=False,
         )
         if sha.returncode == 0:
             info["git_sha"] = sha.stdout.strip()
 
         dirty = subprocess.run(
             ["git", "diff", "--quiet", "HEAD"],
-            capture_output=True, timeout=5,
+            capture_output=True, timeout=5, check=False,
         )
         info["git_dirty"] = dirty.returncode != 0
     except (FileNotFoundError, subprocess.TimeoutExpired):

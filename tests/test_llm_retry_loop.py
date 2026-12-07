@@ -294,4 +294,4 @@ class TestParserCalledWrongly:
         result = _call(model, max_retries=2)
         assert backend.calls == 3
         assert result.success is False and result.error_type == "parse_failure"
-        assert "no JSON object in answer" in result.error
+        assert "no JSON object in answer" in (result.error or "")

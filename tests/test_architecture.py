@@ -8,6 +8,7 @@ Imports inside functions count.
 
 import ast
 import importlib
+import importlib.util
 import subprocess
 import sys
 from pathlib import Path
@@ -55,10 +56,25 @@ def test_the_scan_sees_imports():
 
 def test_every_module_imports_alone():
     """In a fresh interpreter each module imports without a project or a topic."""
-    names = sorted(modules())
+    names = sorted(set(modules()) - modules_of_an_absent_extra())
     code = "import importlib, sys\nfor n in sys.argv[1:]:\n    importlib.import_module(n)\n"
-    result = subprocess.run([sys.executable, "-c", code, *names], cwd="/", capture_output=True, text=True)
+    result = subprocess.run([sys.executable, "-c", code, *names], cwd="/", capture_output=True, text=True, check=False)
     assert result.returncode == 0, result.stderr[-2000:]
+
+
+#: module -> the package of an optional extra it imports at the top (pyproject.toml, extra "bert")
+NEEDS_EXTRA = {"stagekit.models.bert_text": "torch"}
+
+
+def modules_of_an_absent_extra() -> set[str]:
+    """Modules whose extra is not installed here; with the extra they are imported like the rest."""
+    return {module for module, package in NEEDS_EXTRA.items() if importlib.util.find_spec(package) is None}
+
+
+def test_only_modules_of_an_extra_are_left_out():
+    """The exemption is a fixed list of existing modules, so it cannot hide a new import failure."""
+    assert set(NEEDS_EXTRA) <= set(modules())
+    assert set(NEEDS_EXTRA.values()) <= {"torch", "transformers"}
 
 
 def test_framework_maps_name_framework_modules_only():

@@ -69,7 +69,7 @@ def test_dataset_mode_still_needs_its_loader(repo):
 
 
 class _Rate(PipelineStage):
-    optional_config = ["variant"]  # noqa: RUF012 — the stage API declares class-level lists
+    optional_config = ["variant"]
 
 
 def test_an_empty_variant_the_config_interpolates_is_refused(repo, monkeypatch):

@@ -42,8 +42,8 @@ class _RecordingModel:
 
 
 class _Rank(LLMWorkflowStage):
-    uses_prompts = ["rank"]  # noqa: RUF012 — the stage API declares class-level lists
-    uses_parsers = ["echo"]  # noqa: RUF012
+    uses_prompts = ["rank"]
+    uses_parsers = ["echo"]
 
 
 @pytest.fixture(autouse=True)
@@ -130,8 +130,8 @@ class _ByForm(LLMWorkflowStage):
     """Sends the templates its config names per form ({form: template}),
     parsed by the parser its config names: argmining27 area 16's shape."""
 
-    prompt_config_keys = ["prompts_by_form"]  # noqa: RUF012
-    parser_config_keys = ["parser"]  # noqa: RUF012
+    prompt_config_keys = ["prompts_by_form"]
+    parser_config_keys = ["parser"]
 
 
 def _by_form_cfg(**override) -> PipelineStageConfig:
