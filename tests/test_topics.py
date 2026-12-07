@@ -20,6 +20,7 @@ def isolated(monkeypatch, tmp_path):
     monkeypatch.setattr(f"{__name__}.STAGE_REG", LazyRegistry("stage", {}))
     monkeypatch.setattr(topics, "_loaded", [])
     monkeypatch.setattr(pins, "_publisher_stage_types", [])
+    monkeypatch.setattr(pins, "_baseline_prediction_stages", [])
     monkeypatch.setattr(f"{__name__}.REG", fresh)
     monkeypatch.syspath_prepend(str(tmp_path))
 
@@ -171,3 +172,72 @@ def test_publisher_stage_types_must_be_a_list_of_names(isolated):
     """)
     with pytest.raises(topics.TopicError, match="PUBLISHER_STAGE_TYPES must be a list"):
         topics.load_topics([topic])
+
+
+def test_a_topic_names_the_stages_whose_predictions_are_a_baseline(isolated):
+    _, write_topic = isolated
+    topic = write_topic("topic_baselines", """
+        REGISTRATIONS = {"thing": {"a": "m"}, "stage": {"direct_question": "m"}}
+        BASELINE_PREDICTION_STAGES = ["direct_question", "name_of_an_old_run"]
+    """)
+    assert pins.baseline_prediction_stages() == ()
+    topics.load_topics([topic])
+    topics.load_topics([topic])
+    assert pins.baseline_prediction_stages() == ("direct_question", "name_of_an_old_run")
+
+
+def test_baseline_prediction_stages_must_be_a_list_of_names(isolated):
+    _, write_topic = isolated
+    topic = write_topic("topic_baselines_text", """
+        REGISTRATIONS = {"thing": {"a": "m"}}
+        BASELINE_PREDICTION_STAGES = "direct_question"
+    """)
+    with pytest.raises(topics.TopicError, match="BASELINE_PREDICTION_STAGES must be a list"):
+        topics.load_topics([topic])
+    assert pins.baseline_prediction_stages() == ()
+
+
+# ── what the two lists do in a run directory ──────────────────────────
+
+def _run_with(tmp_path, stage_artifacts):
+    from stagekit.run.artifact_manager import ArtifactManager
+
+    run_dir = tmp_path / "run"
+    run_dir.mkdir()
+    am = ArtifactManager.for_run(run_dir)
+    for stage, artifacts in stage_artifacts.items():
+        am.save_stage_artifacts(stage, artifacts)
+    return run_dir
+
+
+PREDICTIONS = [{"id": "a", "type": {"label": "x"}}]
+
+
+def test_without_a_topic_a_run_offers_nothing_to_pin(isolated, tmp_path):
+    run = _run_with(tmp_path, {"direct_question": {"direct_question.predictions": PREDICTIONS}})
+    assert pins.pinnable_artifacts(run) == {}
+
+
+def test_a_named_baseline_stage_is_pinned_under_the_role_key(isolated, tmp_path):
+    _, write_topic = isolated
+    topics.load_topics([write_topic("topic_one_baseline", """
+        REGISTRATIONS = {"thing": {"a": "m"}}
+        BASELINE_PREDICTION_STAGES = ["direct_question"]
+    """)])
+    run = _run_with(tmp_path, {"direct_question": {"direct_question.predictions": PREDICTIONS},
+                               "other_stage": {"other_stage.predictions": PREDICTIONS}})
+    found = pins.pinnable_artifacts(run)
+    assert set(found) == {pins.BASELINE_PREDICTIONS_KEY}
+    assert "direct_question" in found[pins.BASELINE_PREDICTIONS_KEY].file
+
+
+def test_two_baseline_stages_in_one_run_are_refused(isolated, tmp_path):
+    _, write_topic = isolated
+    topics.load_topics([write_topic("topic_two_baselines", """
+        REGISTRATIONS = {"thing": {"a": "m"}}
+        BASELINE_PREDICTION_STAGES = ["direct_question", "likelihood_question"]
+    """)])
+    run = _run_with(tmp_path, {"direct_question": {"direct_question.predictions": PREDICTIONS},
+                               "likelihood_question": {"likelihood_question.predictions": PREDICTIONS}})
+    with pytest.raises(pins.PinError, match="all produced predictions"):
+        pins.pinnable_artifacts(run)

@@ -99,15 +99,27 @@ def publisher_stage_types() -> tuple[str, ...]:
 
 # Baseline pipelines: whichever of these stages ran, its predictions are
 # pinned under ONE role key — consumers address a baseline by the method
-# axis of the coordinate and must not need to know the stage name.
-BASELINE_PREDICTION_STAGES = (
-    "fallacies_binary",
-    "explanation_combined_binary",
-    "explanation_binary_classify",
-    # stage NAME of the 2026-05 ex_combined baseline runs that the paper
-    # pins; the stage type was renamed to explanation_combined_binary later
-    "ex_combined_binary",
-)
+# axis of the coordinate and must not need to know the stage name. WHICH
+# stages are baselines, each topic says (``BASELINE_PREDICTION_STAGES`` on
+# the topic module, added when the topic is loaded); the framework names
+# none. An entry is the stage's NAME in the run, which is how its output
+# is found: usually the stage type, but a stored run may carry a name its
+# type no longer has.
+_baseline_prediction_stages: list[str] = []
+
+
+def add_baseline_prediction_stages(stage_names: Sequence[str]) -> None:
+    """Add a loaded topic's baseline stage names; a known one is not added twice."""
+    for stage_name in stage_names:
+        if stage_name not in _baseline_prediction_stages:
+            _baseline_prediction_stages.append(stage_name)
+
+
+def baseline_prediction_stages() -> tuple[str, ...]:
+    """The stage names of the loaded topics whose predictions are pinned as a baseline."""
+    return tuple(_baseline_prediction_stages)
+
+
 BASELINE_PREDICTIONS_KEY = "baseline.predictions"
 
 # Filename of the role-keyed baseline artifact (`publish_filenames`).
@@ -206,7 +218,7 @@ def pinnable_artifacts(run_dir: Path) -> dict[str, PinnedArtifact]:
 
     baseline_paths = {
         stage: path
-        for stage in BASELINE_PREDICTION_STAGES
+        for stage in baseline_prediction_stages()
         if (path := am.resolve_artifact_path(stage, f"{stage}.predictions")) is not None
     }
     if len(baseline_paths) > 1:
@@ -520,7 +532,7 @@ def build_pin(
         raise PinError(
             f"cannot pin: {run_dir} offers no pinnable artifact (publisher stages of the "
             f"loaded topics: {list(publisher_stage_types())}; baseline stages: "
-            f"{list(BASELINE_PREDICTION_STAGES)})"
+            f"{list(baseline_prediction_stages())})"
         )
 
     try:
