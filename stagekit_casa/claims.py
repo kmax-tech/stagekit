@@ -87,6 +87,27 @@ def given_parts(record: dict, premises_field: str, conclusion_field: str) -> tup
     return [p.strip() for p in premises], conclusion.strip()
 
 
+def given_context(record: dict, field: str) -> str | None:
+    """The text a record gives as holding in every sampled context, stripped.
+
+    Returns:
+        The text, or None when the field is an empty string (a record of
+        a dataset without such a text).
+
+    Raises:
+        ValueError: If the field is missing or not a string. The message
+            names the record.
+    """
+    rid = record.get("id")
+    if field not in record:
+        raise ValueError(f"record {rid!r} has no field {field!r} (has: {sorted(record)})")
+    value = record[field]
+    if not isinstance(value, str):
+        # ValueError like every other bad record of this stage, so a caller catches one type
+        raise ValueError(f"record {rid!r}: {field!r} must be a string, got {value!r}")  # noqa: TRY004
+    return value.strip() or None
+
+
 @register_stage("casa_claim_extract")
 class CasaClaimExtractStage(LLMWorkflowStage):
     """Segment the argument and let the model pick the conclusion (Table 6).
@@ -184,16 +205,23 @@ class CasaGivenClaimsStage(PipelineStage):
             strings (required).
         conclusion_field: Record key holding the conclusion, a string
             (required).
+        given_context_field: Record key holding a text that is given in
+            the situation without being a premise, e.g. a background
+            sentence (optional). ``casa_intervene`` asks for it in every
+            sampled context, the way CASA asks for the other premises
+            (Table 7b); it is neither negated nor revised in. An empty
+            string means the record has none. Not part of the published
+            method.
 
     Artifacts: ``claims`` (as ``casa_claim_extract`` writes it; ``text``
     is the premises and the conclusion joined by spaces, ``claims`` the
-    premises followed by the conclusion) and ``skipped`` (id, reason:
-    no_premise).
+    premises followed by the conclusion; ``given_context`` only where the
+    record has one) and ``skipped`` (id, reason: no_premise).
 
     Raises:
-        ValueError: If a record lacks one of the two fields, the premises
-            are not a list of strings, or the conclusion is not a
-            non-empty string. A record with an empty premise list is a
+        ValueError: If a record lacks a configured field, the premises
+            are not a list of strings, the conclusion is not a non-empty
+            string, or the given context is not a string. A record with an empty premise list is a
             skip (``no_premise``): sufficiency is undefined without a
             premise, as in ``casa_claim_extract``.
         RuntimeError: If every record was skipped.
@@ -203,6 +231,7 @@ class CasaGivenClaimsStage(PipelineStage):
     provides_artifacts = ["claims", "skipped"]
     artifact_schemas = {"claims": CASA_CLAIMS, "skipped": CASA_SKIPPED}
     required_config = ["premises_field", "conclusion_field"]
+    optional_config = ["given_context_field"]
 
     def run(self, model, data, ctx: StageContext) -> StageResult:
         data = self.resolve_data(data)
@@ -215,12 +244,17 @@ class CasaGivenClaimsStage(PipelineStage):
             if not premises:
                 skipped.append({"id": rec["id"], "reason": "no_premise"})
                 continue
-            entries.append({
+            entry = {
                 "id": rec["id"], "text": " ".join([*premises, conclusion]),
                 "claims": [*premises, conclusion],
                 "conclusion_index": len(premises), "conclusion": conclusion,
                 "premises": premises,
-            })
+            }
+            context_field = co.get("given_context_field")
+            context = given_context(rec, context_field) if context_field else None
+            if context:
+                entry["given_context"] = context
+            entries.append(entry)
 
         if data and not entries:
             raise RuntimeError(
@@ -235,6 +269,7 @@ class CasaGivenClaimsStage(PipelineStage):
             "n_premises": sum(len(e["premises"]) for e in entries),
             "skipped_total": len(skipped),
             "skipped_by_reason": count_reasons(skipped),
+            "n_with_given_context": sum(1 for e in entries if "given_context" in e),
         }
         return StageResult(
             metrics=metrics,

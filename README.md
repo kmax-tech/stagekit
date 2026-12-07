@@ -35,6 +35,7 @@ stages:
     config_override:
       premises_field: premises
       conclusion_field: claim
+      given_context_field: background   # optional
 
   - name: casa_intervene
     depends_on: [casa_given_claims]
@@ -52,4 +53,6 @@ stages:
       scores_artifact: casa_estimate.unit_scores
 ```
 
-`casa_score.casa_scores` carries per argument `ps_mean`, `ps_min`, the verdict `pred_vote` (`sufficient` / `insufficient`, CASA's majority over the NLI labels; `premise_rule` says how several premises combine) and the count of scored premises; `casa_score.predictions` carries the verdict as `fallacy_status`. A threshold on `ps_mean` can be fitted afterwards without a new run. `casa_given_claims` and a chat backend are both deviations from the published method (it segments the text itself and sends the prompts as raw completions); why the port looks the way it does: `NOTES.md`, 2026-12-07.
+`casa_score.casa_scores` carries per argument `ps_mean`, `ps_min`, the verdict `pred_vote` (`sufficient` / `insufficient`, CASA's majority over the NLI labels; `premise_rule` says how several premises combine) and the count of scored premises; `casa_score.predictions` carries the verdict as `fallacy_status`. A threshold on `ps_mean` can be fitted afterwards without a new run. `given_context_field` names a text that holds in the situation without being a premise (a background sentence): `casa_intervene` asks for it in every sampled context, before the other premises, the way CASA's prompt for arguments with several premises asks for those; it is neither negated nor revised in, and an empty string means the record has none. `casa_given_claims`, the given context and a chat backend are all deviations from the published method (it segments the text itself and sends the prompts as raw completions); why the port looks the way it does: `NOTES.md`, 2026-12-07.
+
+A topic says which of its stages write artifacts another run may read through a pin (`PUBLISHER_STAGE_TYPES` on the topic module; for CASA `casa_intervene` and `casa_score`), so a project with this topic alone can pin them.

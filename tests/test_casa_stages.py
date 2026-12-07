@@ -20,11 +20,12 @@ from stagekit_casa.claims import (
     CasaClaimExtractStage,
     CasaGivenClaimsStage,
     choices_listing,
+    given_context,
     given_parts,
     segment,
 )
 from stagekit_casa.estimate import CasaEstimateStage
-from stagekit_casa.intervene import CasaInterveneStage, negate_sentence
+from stagekit_casa.intervene import CasaInterveneStage, join_given, negate_sentence
 from stagekit_casa.score import (
     CasaScoreStage,
     combine_premises,
@@ -605,3 +606,92 @@ class TestGivenClaims:
     def test_total_skip_raises(self, tmp_path):
         with pytest.raises(RuntimeError, match="every record was skipped"):
             _given(tmp_path, [GIVEN[1]])
+
+
+# ── given context (a record's background) ─────────────────────────────
+
+BACKGROUND = "A visitor spent one month in England and asked people about cheese."
+
+
+class TestJoinGiven:
+    def test_one_part_is_unchanged(self):
+        assert join_given(["p two"]) == "p two"
+        assert join_given(["A whole sentence."]) == "A whole sentence."
+
+    def test_parts_without_periods_join_as_the_lab_did(self):
+        assert join_given(["p one", "p two", "p three"]) == "p one. p two. p three"
+
+    def test_a_closing_period_is_not_doubled(self):
+        assert join_given(["First sentence.", "Second sentence."]) == "First sentence. Second sentence."
+
+    def test_an_ellipsis_is_left_alone(self):
+        assert join_given(["and so on...", "p two"]) == "and so on.... p two"
+
+    def test_nothing_given_is_empty(self):
+        assert join_given([]) == ""
+
+
+class TestGivenContext:
+    def test_text_is_stripped(self):
+        assert given_context({"id": "x", "background": f"  {BACKGROUND} "}, "background") == BACKGROUND
+
+    @pytest.mark.parametrize("empty", ["", "   "])
+    def test_an_empty_text_means_none(self, empty):
+        assert given_context({"id": "x", "background": empty}, "background") is None
+
+    def test_a_missing_field_names_the_record(self):
+        with pytest.raises(ValueError, match="record 'x' has no field 'background'"):
+            given_context({"id": "x"}, "background")
+
+    @pytest.mark.parametrize("value", [None, ["a sentence"], 3])
+    def test_anything_but_text_is_refused(self, value):
+        with pytest.raises(ValueError, match="'background' must be a string"):
+            given_context({"id": "x", "background": value}, "background")
+
+    def test_the_stage_carries_it_into_the_claims(self, tmp_path):
+        records = [{**GIVEN[0], "background": BACKGROUND}, {**GIVEN[2], "background": ""}]
+        claims = _given(tmp_path, records, given_context_field="background").artifacts[
+            "casa_given_claims.claims"]
+        assert claims[0]["given_context"] == BACKGROUND
+        assert "given_context" not in claims[1]
+        # the argument itself is unchanged: the background is no premise
+        assert claims[0]["premises"] == ["Most swans seen so far are white.", "This bird is a swan."]
+        assert BACKGROUND not in claims[0]["text"]
+
+    def test_without_the_config_key_no_entry_has_one(self, tmp_path):
+        records = [{**GIVEN[0], "background": BACKGROUND}]
+        claims = _given(tmp_path, records).artifacts["casa_given_claims.claims"]
+        assert "given_context" not in claims[0]
+
+
+class TestInterveneWithGivenContext:
+    def _run(self, tmp_path, claims):
+        ctx = _ctx("casa_intervene", "casa_intervene", tmp_path,
+                   artifacts={"casa_given_claims.claims": claims}, depends_on=["casa_given_claims"])
+        model = _FakeCasaModel()
+        return model, CasaInterveneStage().run(model, None, ctx)
+
+    def test_one_premise_with_background_uses_the_prompt_with_given_text(self, tmp_path, fake_negator):
+        claims = [{**CLAIMS[1], "given_context": BACKGROUND}]
+        model, result = self._run(tmp_path, claims)
+        names = [n for n, _ in model.calls]
+        assert names == ["casa_sample_multi", "casa_revise"]
+        assert model.calls[0][1][0]["other_premises"] == BACKGROUND
+        # neither negated nor revised in: only the premise is
+        assert model.calls[0][1][0]["neg_premise"] == "NOT p three."
+        assert all(t["premise"] == "p three" for t in model.calls[1][1])
+        units = result.artifacts["casa_intervene.units"]
+        assert all(u["given_context"] == BACKGROUND for u in units)
+
+    def test_background_stands_before_the_other_premises(self, tmp_path, fake_negator):
+        claims = [{**CLAIMS[0], "given_context": BACKGROUND}]
+        model, _ = self._run(tmp_path, claims)
+        multi = dict(model.calls)["casa_sample_multi"]
+        assert multi[0]["other_premises"] == f"{BACKGROUND} p two"
+        assert multi[1]["other_premises"] == f"{BACKGROUND} p one"
+
+    def test_without_background_tasks_and_units_are_as_before(self, tmp_path, fake_negator):
+        model, result = self._run(tmp_path, CLAIMS)
+        assert [n for n, _ in model.calls] == ["casa_sample_single", "casa_sample_multi", "casa_revise"]
+        assert dict(model.calls)["casa_sample_multi"][0]["other_premises"] == "p two"
+        assert all("given_context" not in u for u in result.artifacts["casa_intervene.units"])

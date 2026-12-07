@@ -3,8 +3,9 @@
 casa_intervene
     Per premise: negate premise and conclusion with the rule-based
     negator (Anschütz et al. 2023, the original's), sample n contexts
-    consistent with ¬P ∧ ¬C — with the other premises as given context
-    for multi-premise arguments (§2.5, Table 7b) — and revise each
+    consistent with ¬P ∧ ¬C — with the other premises, and an entry's
+    ``given_context`` where it has one, as given context (§2.5,
+    Table 7b) — and revise each
     context to contain the premise (Table 8). Every unit keeps context,
     revision and raw response, so a verdict can be read back to the text
     that produced it.
@@ -20,6 +21,7 @@ the item-wise diff against the lab run holds, but flags it
 
 import importlib.metadata
 import logging
+import re
 
 from stagekit.config.classes import AppConfig, PipelineStageConfig
 from stagekit.models.base import LLMCallResult
@@ -32,7 +34,24 @@ logger = logging.getLogger(__name__)
 
 DEFAULT_N_CONTEXTS = 3  # CASA §3.2: n = 3 units per argument
 
+#: One closing period (not an ellipsis) at the end of a part.
+_CLOSING_PERIOD = re.compile(r"(?<!\.)\.$")
+
 _negator = None
+
+
+def join_given(parts: list[str]) -> str:
+    """The texts a sampled context has to contain, as one string for Table 7b.
+
+    Joined with ``". "`` as the lab did. A part that already ends in one
+    period loses it before the joining period, so whole sentences (a
+    background, premises taken from the data) do not come out as
+    ``"First.. Second."``. For parts without a closing period — what
+    CASA's own segmentation yields except for the text's last segment —
+    the result is the lab's, byte for byte.
+    """
+    stripped = [p.strip() for p in parts]
+    return ". ".join([*(_CLOSING_PERIOD.sub("", p) for p in stripped[:-1]), *stripped[-1:]]).strip()
 
 
 def _load_negator():
@@ -85,6 +104,11 @@ class CasaInterveneStage(LLMWorkflowStage):
         n_contexts: Contexts per premise (default 3, CASA §3.2). The only
             place the number is set; every unit carries it as ``n_requested``.
 
+    A claims entry may carry ``given_context`` (``casa_given_claims``): a
+    text that holds in the situation without being a premise. It stands
+    before the other premises in the sampling prompt and is copied into
+    the entry's units; it is never negated or revised in.
+
     Artifacts: ``units`` (one per (item, premise, context), each carrying the
     raw sampling response of its stage — the diff against another run needs
     the bytes, not only the parsed contexts) and ``skipped``
@@ -136,7 +160,8 @@ class CasaInterveneStage(LLMWorkflowStage):
                                     "reason": "negation_failed"})
                     continue
                 n_unchanged += unchanged
-                others = ". ".join(p for k, p in enumerate(premises) if k != j).strip()
+                given = [entry["given_context"]] if entry.get("given_context") else []
+                others = join_given([*given, *(p for k, p in enumerate(premises) if k != j)])
                 fields = {
                     "n": n_contexts, "neg_premise": neg_premise,
                     "neg_conclusion": neg_conclusion,
@@ -151,6 +176,7 @@ class CasaInterveneStage(LLMWorkflowStage):
                         "id": entry["id"], "premise_index": j, "premise": premise,
                         "neg_premise": neg_premise, "neg_premise_unchanged": unchanged,
                         "conclusion": entry["conclusion"], "neg_conclusion": neg_conclusion,
+                        **({"given_context": entry["given_context"]} if given else {}),
                     },
                 })
 
