@@ -1,0 +1,21 @@
+{
+  // code-tint peach: title bar and status bar tinted, so this project's VS Code
+  // window is told apart from the others. Written by ~/bin/code-tint; call it
+  // again to change the colour.
+  "workbench.colorCustomizations": {
+    "[Catppuccin Latte]": {
+      "titleBar.activeBackground": "#f4c7af",
+      "titleBar.activeForeground": "#4c4f69",
+      "titleBar.inactiveBackground": "#f1dcd2",
+      "statusBar.background": "#f4c7af",
+      "statusBar.foreground": "#4c4f69"
+    },
+    "[Catppuccin Mocha]": {
+      "titleBar.activeBackground": "#604b49",
+      "titleBar.activeForeground": "#cdd6f4",
+      "titleBar.inactiveBackground": "#3f343b",
+      "statusBar.background": "#604b49",
+      "statusBar.foreground": "#cdd6f4"
+    }
+  } // code-tint end
+}
