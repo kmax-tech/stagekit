@@ -1,0 +1,231 @@
+"""CASA's intervention: negate, sample contexts, revise each to hold the premise.
+
+casa_intervene
+    Per premise: negate premise and conclusion with the rule-based
+    negator (Anschütz et al. 2023, the original's), sample n contexts
+    consistent with ¬P ∧ ¬C — with the other premises as given context
+    for multi-premise arguments (§2.5, Table 7b) — and revise each
+    context to contain the premise (Table 8). Every unit keeps context,
+    revision and raw response, so a verdict can be read back to the text
+    that produced it.
+
+The stage records skips as data (id + reason) and never drops a record
+silently; a 100 % skip raises. The negator returns an unsupported
+sentence UNCHANGED (the lab and the original let that through — on
+Climate 30 % of premises, 2 % on BIG-bench); the port keeps the unit so
+the item-wise diff against the lab run holds, but flags it
+(``neg_premise_unchanged``) and counts it, because a unit whose
+"negation" is the premise itself measures nothing.
+"""
+
+import importlib.metadata
+import logging
+
+from stagekit.config.classes import AppConfig, PipelineStageConfig
+from stagekit.models.base import LLMCallResult
+from stagekit.pipeline.registry import register_stage
+from stagekit.stages.base import LLMWorkflowStage, StageContext, StageResult
+from stagekit_casa.checks import count_reasons
+from stagekit_casa.schemas import CASA_SKIPPED, CASA_UNITS
+
+logger = logging.getLogger(__name__)
+
+DEFAULT_N_CONTEXTS = 3  # CASA §3.2: n = 3 units per argument
+
+_negator = None
+
+
+def _load_negator():
+    """The rule-based negator, loaded once (spaCy model behind it)."""
+    global _negator
+    if _negator is None:
+        # negate comes with the extra "casa" and may be absent where pyright runs;
+        # the package re-exports Negator, pyright wants the source module.
+        from negate.negate import Negator  # pyright: ignore[reportMissingImports]
+        _negator = Negator()
+    return _negator
+
+
+def negator_version(negator) -> str:
+    """``negate-<ver>/<spacy model>-<ver>`` — the negation determines the
+    prompts but lives outside the repro hash, so it is written into the
+    artifact and the metrics instead."""
+    try:
+        version = importlib.metadata.version("negate")
+    except importlib.metadata.PackageNotFoundError:  # pragma: no cover
+        version = "unknown"
+    meta = getattr(getattr(negator, "spacy_model", None), "meta", {}) or {}
+    return f"negate-{version}/{meta.get('name', '?')}-{meta.get('version', '?')}"
+
+
+def negate_sentence(negator, sentence: str) -> tuple[str | None, bool]:
+    """Negate one sentence the way the lab did: close it with a period first.
+
+    Returns ``(negation, unchanged)``: None when the negator raised;
+    ``unchanged`` is True when it returned the input (an unsupported
+    sentence) — kept, flagged, counted.
+    """
+    closed = sentence.strip().rstrip(".") + "."
+    try:
+        negated = negator.negate_sentence(closed)
+    except Exception as exc:  # noqa: BLE001 — the library raises assorted types; recorded, not fatal
+        logger.warning("negation raised on %r: %s", sentence, exc)
+        return None, False
+    negated = (negated or "").strip()
+    if not negated:
+        return None, False
+    return negated, negated == closed
+
+
+@register_stage("casa_intervene")
+class CasaInterveneStage(LLMWorkflowStage):
+    """Negate, sample n contexts per premise (Table 7), revise each (Table 8).
+
+    Config keys:
+        n_contexts: Contexts per premise (default 3, CASA §3.2). The only
+            place the number is set; every unit carries it as ``n_requested``.
+
+    Artifacts: ``units`` (one per (item, premise, context), each carrying the
+    raw sampling response of its stage — the diff against another run needs
+    the bytes, not only the parsed contexts) and ``skipped``
+    (id, premise_index, reason: negation_failed | no_contexts |
+    llm_failed | revision_failed).
+    """
+
+    requires_data = False
+    _upstream_field = "claims"
+    provides_artifacts = ["units", "skipped"]
+    publishes = {"units": "casa_units.json"}
+    artifact_schemas = {"units": CASA_UNITS, "skipped": CASA_SKIPPED}
+    uses_prompts = ["casa_sample_single", "casa_sample_multi", "casa_revise"]
+    uses_parsers = ["casa_context_lines", "casa_revision"]
+    optional_config = ["n_contexts"]
+
+    @classmethod
+    def check_stage_config(cls, stage_cfg: PipelineStageConfig, cfg: AppConfig) -> list[str]:
+        errors = super().check_stage_config(stage_cfg, cfg)
+        n = (stage_cfg.config_override or {}).get("n_contexts")
+        if n is not None and (not isinstance(n, int) or n < 1):
+            errors.append(f"stage '{stage_cfg.name}': n_contexts must be an integer >= 1, got {n!r}")
+        return errors
+
+    def run(self, model, data, ctx: StageContext) -> StageResult:
+        stage_name = ctx.stage_cfg.name  # type: ignore[union-attr]  # always set at runtime
+        co = self.get_config(ctx.stage_cfg)
+        n_contexts = int(co.get("n_contexts", DEFAULT_N_CONTEXTS))
+        entries = self.resolve_upstream_artifact(ctx)
+
+        negator = _load_negator()
+        negator_id = negator_version(negator)
+
+        # 1 — negation, then one sampling task per (item, premise)
+        skipped: list[dict] = []
+        sample_jobs: list[dict] = []   # meta + fields; grouped by prompt below
+        n_unchanged = 0
+        for entry in entries:
+            neg_conclusion, _ = negate_sentence(negator, entry["conclusion"])
+            if neg_conclusion is None:
+                skipped.append({"id": entry["id"], "premise_index": None,
+                                "reason": "negation_failed"})
+                continue
+            premises = entry["premises"]
+            for j, premise in enumerate(premises):
+                neg_premise, unchanged = negate_sentence(negator, premise)
+                if neg_premise is None:
+                    skipped.append({"id": entry["id"], "premise_index": j,
+                                    "reason": "negation_failed"})
+                    continue
+                n_unchanged += unchanged
+                others = ". ".join(p for k, p in enumerate(premises) if k != j).strip()
+                fields = {
+                    "n": n_contexts, "neg_premise": neg_premise,
+                    "neg_conclusion": neg_conclusion,
+                    "item_id": f"{entry['id']}|p{j}",
+                }
+                if others:
+                    fields["other_premises"] = others
+                sample_jobs.append({
+                    "prompt": "casa_sample_multi" if others else "casa_sample_single",
+                    "fields": fields,
+                    "meta": {
+                        "id": entry["id"], "premise_index": j, "premise": premise,
+                        "neg_premise": neg_premise, "neg_premise_unchanged": unchanged,
+                        "conclusion": entry["conclusion"], "neg_conclusion": neg_conclusion,
+                    },
+                })
+
+        # 2 — sampling: one run_llm_step per prompt, results re-aligned by position
+        all_results: list[LLMCallResult] = []
+        stages_with_contexts: list[tuple[dict, list[str]]] = []
+        for prompt in ("casa_sample_single", "casa_sample_multi"):
+            group = [job for job in sample_jobs if job["prompt"] == prompt]
+            if not group:
+                continue
+            results = self.run_llm_step(
+                model, prompt=prompt, parser="casa_context_lines",
+                tasks=[job["fields"] for job in group], ctx=ctx, label=prompt,
+            )
+            all_results.extend(results)
+            for job, r in zip(group, results):
+                meta = job["meta"]
+                if not r.success or not r.value:
+                    skipped.append({"id": meta["id"], "premise_index": meta["premise_index"],
+                                    "reason": "llm_failed"})
+                    continue
+                contexts = r.value.get("contexts") or []
+                if not contexts:
+                    skipped.append({"id": meta["id"], "premise_index": meta["premise_index"],
+                                    "reason": "no_contexts"})
+                    continue
+                stages_with_contexts.append(({**meta, "sample_response": r.value.get("response", "")}, contexts))
+
+        # 3 — revision: one task per (item, premise, context)
+        revise_tasks, revise_meta = [], []
+        for meta, contexts in stages_with_contexts:
+            for k, context in enumerate(contexts):
+                revise_tasks.append({
+                    "context": context, "premise": meta["premise"],
+                    "item_id": f"{meta['id']}|p{meta['premise_index']}|u{k}",
+                })
+                revise_meta.append((meta, k, context))
+        revise_results = self.run_llm_step(
+            model, prompt="casa_revise", parser="casa_revision",
+            tasks=revise_tasks, ctx=ctx, label="casa_revise",
+        ) if revise_tasks else []
+        all_results.extend(revise_results)
+
+        units = []
+        for (meta, k, context), r in zip(revise_meta, revise_results):
+            if not r.success or not r.value:
+                skipped.append({"id": meta["id"], "premise_index": meta["premise_index"],
+                                "unit_index": k, "reason": "revision_failed"})
+                continue
+            units.append({
+                **meta, "unit_index": k, "n_requested": n_contexts,
+                "context": context, "revised": r.value.get("revised", ""),
+                "revision_response": r.value.get("response", ""),
+                "negator": negator_id,
+            })
+
+        if entries and not units:
+            raise RuntimeError(
+                f"{stage_name}: no unit survived ({count_reasons(skipped)}) — nothing to measure"
+            )
+
+        self.publish_output(ctx, stage_name, "units", units)
+        metrics = {
+            "count": len(units),
+            "n_items": len(entries),
+            "n_premise_stages": len(sample_jobs),
+            "n_contexts": n_contexts,
+            "negation_unchanged_stages": n_unchanged,
+            "negator": negator_id,
+            "skipped_total": len(skipped),
+            "skipped_by_reason": count_reasons(skipped),
+            **LLMCallResult.summarize(all_results),
+        }
+        return StageResult(
+            metrics=metrics,
+            artifacts={f"{stage_name}.units": units, f"{stage_name}.skipped": skipped},
+            data=data,
+        )

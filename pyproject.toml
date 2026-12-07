@@ -31,9 +31,25 @@ tracking = ["mlflow>=3.7.0", "wandb>=0.23.1"]
 # release yet: install labkit editable until its next release. A retry after
 # a parse failure needs Cache.complete(redraw=…), added after labkit 0.119.0.
 labkit = ["labkit>=0.107.0"]
+# The CASA topic (stagekit_casa/, loaded with `topics: [stagekit_casa]`).
+# negate is the rule-based negator of the original; it downloads
+# en_core_web_md on first use, so the model is named here and an offline
+# node does not fail at run time. The versions are those of the proof run
+# (fallacy-detection, 2026-09-21). torch and transformers carry the NLI model.
+casa = [
+    "negate==1.1.6",
+    "en_core_web_md @ https://github.com/explosion/spacy-models/releases/download/en_core_web_md-3.8.0/en_core_web_md-3.8.0-py3-none-any.whl",
+    "torch>=2.9.1",
+    "transformers>=4.57.1",
+]
 
+# stagekit is the framework, stagekit_casa a topic shipped beside it; the
+# framework never imports it (tests/test_casa_topic.py).
 [tool.setuptools.packages.find]
 include = ["stagekit*"]
+
+[tool.setuptools.package-data]
+stagekit_casa = ["prompt_templates/*.txt"]
 
 [tool.ruff]
 extend-exclude = []

@@ -1,0 +1,3 @@
+Context 1: I recently changed careers from engineering to journalism, which might affect the depth of my political analysis.
+Context 2: My background is in international relations, not political science or related fields.
+Context 3: While I have read extensively on American politics, I lack formal academic training in the subject.

@@ -1,0 +1,8 @@
+### Instruction:
+Generate $n detailed contexts. Each context is consistent with both the premise and the conclusion. Each context is in one line.
+
+### Input:
+Premise: $neg_premise
+Conclusion: $neg_conclusion
+
+### Response:

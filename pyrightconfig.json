@@ -1,5 +1,5 @@
 {
-    "include": ["stagekit", "tests"],
+    "include": ["stagekit", "stagekit_casa", "tests"],
     "exclude": ["**/__pycache__"],
     "typeCheckingMode": "basic",
     "extraPaths": ["../labkit"],

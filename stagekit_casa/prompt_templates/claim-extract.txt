@@ -1,0 +1,13 @@
+### Instruction:
+Determine which part of the text is the conclusion.
+Output the number of the conclusion part first, and give an explanation.
+Format:
+Conclusion: [number]
+Explanation: ...
+
+### Input:
+$text
+Choices:
+$choices
+
+### Response:

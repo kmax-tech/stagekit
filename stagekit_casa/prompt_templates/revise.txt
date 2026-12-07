@@ -1,0 +1,8 @@
+### Instruction:
+Revise the text to contain the provided statement.
+
+### Input:
+Text: $context
+Statement: $premise
+
+### Response:

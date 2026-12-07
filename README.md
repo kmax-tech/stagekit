@@ -12,3 +12,44 @@ Architecture reference: `.claude/commands/experiment.md`. Code style: `docs/codi
 pip install -e .            # or -e .[bert,tracking]
 python -m pytest tests/ -q
 ```
+
+## Topics shipped with stagekit
+
+### CASA (`stagekit_casa`): argument sufficiency as a baseline
+
+CASA (Liu, Feng & Chang, NAACL 2024) scores how far an argument's premises suffice for its conclusion: per premise it samples contexts in which neither premise nor conclusion holds, revises each to contain the premise, and lets an NLI model say whether the conclusion follows. `pip install stagekit[casa]` installs what it needs (the rule-based negator `negate` with its spaCy model, torch and transformers for `facebook/bart-large-mnli`); a project loads it with `topics: [stagekit_casa]`. The framework never imports the package.
+
+| Stage                | What it does                                                         | Model calls                  |
+|----------------------|----------------------------------------------------------------------|------------------------------|
+| `casa_claim_extract` | splits the text at punctuation, the model picks the conclusion       | 1 per argument               |
+| `casa_given_claims`  | takes premises and conclusion from fields of the record instead      | none                         |
+| `casa_intervene`     | negates, samples `n_contexts` contexts per premise, revises each     | 1 + `n_contexts` per premise |
+| `casa_estimate`      | NLI(revised context → conclusion)                                    | none (NLI model)             |
+| `casa_score`         | per argument `ps_mean` (mean entailment probability) and CASA's vote | none                         |
+
+The two claim stages write the same `claims` artifact; a pipeline names one of them. With the argument's parts in the data (`premises`: list of strings, `claim`: string):
+
+```yaml
+stages:
+  - name: casa_given_claims
+    config_override:
+      premises_field: premises
+      conclusion_field: claim
+
+  - name: casa_intervene
+    depends_on: [casa_given_claims]
+
+  - name: casa_estimate
+    depends_on: [casa_intervene]
+    config_override:
+      units_artifact: casa_intervene.units
+
+  - name: casa_score
+    depends_on: [casa_given_claims, casa_intervene, casa_estimate]
+    config_override:
+      claims_artifact: casa_given_claims.claims
+      units_artifact: casa_intervene.units
+      scores_artifact: casa_estimate.unit_scores
+```
+
+`casa_score.casa_scores` carries per argument `ps_mean`, `ps_min`, the verdict `pred_vote` (`sufficient` / `insufficient`, CASA's majority over the NLI labels; `premise_rule` says how several premises combine) and the count of scored premises; `casa_score.predictions` carries the verdict as `fallacy_status`. A threshold on `ps_mean` can be fitted afterwards without a new run. `casa_given_claims` and a chat backend are both deviations from the published method (it segments the text itself and sends the prompts as raw completions); why the port looks the way it does: `NOTES.md`, 2026-12-07.
