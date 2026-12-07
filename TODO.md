@@ -37,3 +37,20 @@ Nachzuziehen außerhalb von stagekit, eigener Auftrag (LAB-098):
 - Unabhängige Züge desselben Prompts (`sample_slot`) fallen unter dem `labkit`-Backend zusammen: Der Platz geht nur in stagekits eigenen Cache-Schlüssel ein, das Backend bekommt ihn nicht, und labkit gibt für denselben Prompt dieselbe gespeicherte Antwort zurück. Aus dem Code gelesen (`stagekit/models/base.py`, `_single_attempt`), nicht nachgestellt.
 - `tests/test_architecture.py::test_every_module_imports_alone` ist in diesem `.venv` rot, weil `torch` fehlt (`stagekit/models/bert_text.py`); unabhängig von den Änderungen vom 7.12.
 - Ob labkits Served-Instrument-Vermerk (0.117: Konfigurationskennung des vllm-swap-Proxys bei Auflösung und Laufende) für Aufrufe über das `labkit`-Backend greift; Experiment 14 prüfte den Proxy in eigenem Code, Bereich 16 hat keine solche Prüfung.
+
+## CASA als Themenpaket `stagekit_casa` — gebaut am 7.12.
+
+CASA (Liu, Feng & Chang, NAACL 2024: Suffizienz eines Arguments über kontrafaktische Kontexte und ein NLI-Modell) liegt jetzt einmal hier als Paket neben dem Kern (`6dfb932`, `15385e6`); fallacy-detection benutzt es über `REQUIRES` in seinem Themenmodul (dort `6e8cd583`), das Paper-Labor hat die Einbindung im Bauplan (`/Users/max/projects/argmining27-paper/PLAN-paper-experimente.md`, Entscheidung „CASA als Vergleichsverfahren“). Stufen, Beispiel-Pipeline und Begründungen: `README.md` und `NOTES.md` (2026-12-07).
+
+### Offen, nicht geprüft
+
+1. **Kein Lauf mit Modell aus dem Paket.** Geprüft sind Tests mit Ersatzmodell, die Prompt-Prüfsummen und dass die drei gespeicherten `casa-repro`-Läufe in fallacy-detection unter altem Code und Paket dieselbe Kennung und dieselben Prompt- und Parser-Versionen ergeben. Der Verneiner (`negate`), das NLI-Modell und ein Sprachmodell liefen aus dem Paket noch nicht.
+2. **Chat-Antworten und Denkspuren.** Die drei Antwortleser sind an Rohantworten von llama2 und qwen geprüft (raw completion). Ob sie mit Chat-Antworten der Paper-Modelle (gpt-oss, DeepSeek-R1-Distill, Gemma 3, Llama 3.2) über das vLLM-Backend zurechtkommen, zeigt erst der Durchstich im Paper-Labor; Rohantworten von dort gehören dann als Fixtures nach `tests/fixtures/casa/`.
+3. **Ganze Prämissen statt Satzstücke.** `casa_given_claims` reicht Prämissen so weiter, wie der Datensatz sie hat. Der regelbasierte Verneiner arbeitet satzweise; was er mit einer Prämisse aus mehreren Sätzen macht, ist nicht geprüft. Eine unveränderte Verneinung wird gezählt (`stages_negation_unchanged`), nicht verhindert.
+4. **Hintergrund (`background`) der Alltagspaare.** CASA kennt nur Prämissen und Behauptung. Vorschlag im Paper-Bauplan (offene Frage 10): als gegebener Kontext in den Sampling-Prompt, wie dort die übrigen Prämissen. Das wäre eine Erweiterung von `casa_intervene` und ändert, was gemessen wird; Entscheidung bei Max.
+5. **Version für das Paper-Labor.** Das Labor pinnt stagekit per Tag (`v0.2.0`, noch nicht gesetzt). Der Tag muss diese Commits enthalten; `pyproject.toml` steht noch auf `0.1.0`.
+6. **Umgebungen mit editierbarem stagekit** finden das neue Paket erst nach `pip install -e <pfad zu stagekit> --no-deps` (in der pyenv-Umgebung `argument-fallacies` von fallacy-detection am 7.12. gemacht).
+
+### Nebenfund
+
+- `stagekit/run/pins.py` nennt in `PUBLISHER_STAGE_TYPES` Stufennamen von Themen (`counterfactual_generate`, `bt_score`, `casa_intervene`, …) im Kern. `publish_filenames()` braucht deshalb alle diese Themen geladen und scheitert in einem Projekt, das nur `stagekit_casa` lädt, an `counterfactual_generate`. Sauberer wäre, dass ein Thema seine veröffentlichenden Stufen selbst anmeldet. Aus dem Code gelesen und am Test gesehen (`tests/test_casa_stages.py`, `TestPinWiring`), nicht in einem Projekt nachgestellt; betrifft das Paper-Labor, sobald dort ein CASA-Artefakt gepinnt werden soll.
