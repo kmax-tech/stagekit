@@ -19,7 +19,7 @@ logger = logging.getLogger(__name__)
 #: requests per-call sampling (the colon keeps both namespaces disjoint:
 #: a bare prompt_nbr slot never contains one).
 #: Single source of truth for every reader that walks entry structure —
-#: scripts/merge_caches.py merges exactly these sections, so a section
+#: a cache merger (fallacy-detection, scripts/merge_caches.py) merges exactly these sections, so a section
 #: added here without being slot-keyed dicts would break that contract.
 ENTRY_SLOT_SECTIONS: tuple[str, ...] = ("answers", "raw", "thinking")
 
@@ -448,7 +448,7 @@ class LLMCache:
 
         ``thinking`` is stored beside ``raw`` in its own sub-dict rather
         than nested inside it: ``raw[slot]`` is a plain string, and readers
-        (scripts/merge_caches.py, the tests) rely on that.
+        (fallacy-detection's scripts/merge_caches.py, the tests) rely on that.
         """
         path = self._path(
             key=key, dataset_id=dataset_id, model_id=model_id,

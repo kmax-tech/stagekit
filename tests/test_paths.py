@@ -1,6 +1,6 @@
 """Which directory is the project, and which .env is its own.
 
-The case 4a of the stagekit plan needs: a run started in an experiment
+The case 4a of the stagekit plan (labkit, docs/notes/2026-11-03-stagekit-plan.md) needs: a run started in an experiment
 area inside the project (cwd = <project>/experiments/<area>) uses the
 project's root and .env, not the area's.
 """

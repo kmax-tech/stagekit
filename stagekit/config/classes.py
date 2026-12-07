@@ -9,7 +9,8 @@ from typing import Any, Dict, List, Optional
 @dataclass
 class DataConfig:
 
-    # No default: the topic's config.yaml sets it (validation refuses "").
+    # No default: the project's config.yaml sets it. Validation refuses ""
+    # in data mode "dataset" and where the config interpolates the field.
     data_loader: str = ""
     dataset_path: str = "default_dataset"
     data_name: str = "default_name"
@@ -36,7 +37,7 @@ class ModelConfig:
     excluded in repro_hash._model_canon) the run identity.
     """
     model_type: str = "llm"
-    backend: str = ""          # ollama | openai | vllm | claude_cli | codex_cli
+    backend: str = ""          # a name in BACKEND_MODULE_MAP (models/backends/factory.py)
     model_name: str = ""
     model_dir: Optional[str] = None
     description: str = ""
@@ -200,7 +201,7 @@ class MetaConfig:
     run_group: str = "default"
     experiment_name: str = ""
 
-    # Hydra config group names — set by the experiment runner so
+    # Hydra config group names — set by the project's experiment runner so
     # run_inputs.yaml can trace which YAMLs produced this run.
     experiment_config: str = ""
     data_config: str = ""

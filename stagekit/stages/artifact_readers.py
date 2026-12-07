@@ -15,7 +15,7 @@ dicts — the schema stays the single contract; readers only consume it.
 
 The k-fold split artifact deliberately has NO reader here: it already
 has a typed contract (``KFoldAssignment`` TypedDict +
-``validate_kfold_assignment`` in split_config.py).
+``validate_kfold_assignment`` in stagekit/splits/config.py).
 """
 
 from __future__ import annotations
@@ -55,7 +55,7 @@ class PerRecord:
 
 @dataclass(frozen=True)
 class Scores:
-    """Single-run scores artifact (eval_predictions, eval_mode=single_run)."""
+    """Single-run scores artifact (a topic's scoring stage, eval_mode=single_run)."""
     accuracy: float
     precision: float
     recall: float
@@ -89,7 +89,7 @@ class MeanStd:
 
 @dataclass(frozen=True)
 class ScoresCV:
-    """K-fold CV scores artifact (eval_predictions with split_artifact)."""
+    """K-fold CV scores artifact (a topic's scoring stage run over a k-fold split)."""
     n_examples: int
     n_folds: int
     accuracy: MeanStd

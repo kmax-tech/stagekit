@@ -12,8 +12,9 @@ from stagekit.utils.serialization import load_json, load_jsonl
 
 logger = logging.getLogger(__name__)
 
-# Shared constant for the annotation-flag field name used by
-# mark_needs_enrichment (writer) and llm_enrich (reader).
+# Shared constant for the annotation-flag field name: a topic's stage
+# sets it on a record, a topic's enrichment stage reads it
+# (fallacy-detection: mark_needs_enrichment, llm_enrich).
 ENRICHMENT_FLAG_FIELD = "needs_enrichment"
 
 
@@ -94,8 +95,8 @@ class PipelineStage:
     # pinned as another pipeline's input: {artifact_field: filename}.
     # Read by stagekit/run/pins.py for the stage types a loaded topic names
     # in its PUBLISHER_STAGE_TYPES;
-    # the filename is the artifact's name in a `pin --list`/copy, unique
-    # across all publishers.
+    # the filename names the artifact among all publishers and must be
+    # unique across them.
     publishes: dict = {}
     _upstream_field: str | None = None
     required_config: List[str] = []
@@ -318,7 +319,8 @@ class PipelineStage:
         """Return the annotation keys this stage writes.
 
         Override for stages where the key is determined by resolved config
-        (e.g. LLMEnrichStage derives it from ``llm_task_cfg.task_name``).
+        (e.g. an enrichment stage that derives it from
+        ``llm_task_cfg.task_name``).
         """
         return self.provides_enrichments
 
@@ -581,8 +583,9 @@ class LLMBatchStage(PipelineStage):
         LLMGenerateStage — results become a namespaced artifact
                            (``{stage_name}.{output_field}``), records
                            stay untouched.
-        LLMEnrichStage   — results are written into the records as
-                           enrichments (data channel), no artifacts.
+        an enrichment stage (a topic's; fallacy-detection has
+                           LLMEnrichStage) — results are written into the
+                           records as enrichments (data channel), no artifacts.
 
     Selection/task hooks let subclasses filter records
     (``needs_enrichment`` flags, upstream joins) or add task fields

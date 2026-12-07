@@ -17,7 +17,7 @@ def save_prompt_debug(
     """
     Save prompt template and one rendered example for debugging.
 
-    Used by llm_enrich which has an llm_task_cfg + parser pair.
+    For a stage that has an llm_task_cfg + parser pair.
     This utility is intentionally side-effect-only (writes files).
     """
 

@@ -1,6 +1,6 @@
 """A crashed pipeline run must still enter the run ledger.
 
-Covers the failure path added for audit finding A3 (docs/audit-2026-09-02.md):
+Covers the failure path added for audit finding A3 (fallacy-detection, docs/audit-2026-09-02.md):
 without a pipeline_status.json and run_manifest.json, a failed run is
 invisible to the scanner and ``include_failed`` can never match anything.
 """

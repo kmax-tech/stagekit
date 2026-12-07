@@ -49,7 +49,7 @@ def _build_run_inputs(cfg: AppConfig) -> dict:
         "pipeline": pipeline.name,
     }
 
-    # Config source paths (set by experiment runner)
+    # Config source paths (set by the project's experiment runner)
     meta = cfg.meta
     if meta.experiment_config:
         inputs["experiment_config"] = meta.experiment_config

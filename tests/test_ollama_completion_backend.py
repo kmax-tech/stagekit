@@ -151,7 +151,7 @@ class TestInstrumentIdentity:
 
     def test_run_metadata_carries_digest_and_server_version(self, fake_servers):
         """RunManager.record_stage_execution reads both off the backend
-        (same harness as tests/test_run_index.py::TestModelUsageDigest)."""
+        (same harness as fallacy-detection's tests/test_run_index.py::TestModelUsageDigest)."""
         import threading
 
         from stagekit.run.manager import RunManager

@@ -355,7 +355,7 @@ def verify_recorded_hashes(
 #
 # Stages opt in via `table_method` + `eval_mode`:
 #   - Class attribute:   table_method = "svm", eval_mode = "cv"
-#   - config_override:   table_method: zs (eval_predictions, eval_mode="single_run")
+#   - config_override:   table_method: zs (on a topic's scoring stage, eval_mode="single_run")
 #
 TABLE_SUMMARY_REQUIRED_FIELDS = {"method", "stage", "dataset", "model", "eval_mode", "metrics"}
 TABLE_SUMMARY_OPTIONAL_FIELDS = {"mode", "variant", "source_model", "n_folds"}

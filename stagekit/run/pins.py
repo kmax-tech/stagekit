@@ -14,7 +14,8 @@ a side effect of every run: a re-run with another prompt must never
 swap a downstream input silently. A missing pin is an error that lists
 candidate runs — there is no "take the newest".
 
-Roles (docs/published-pins-statt-kopien.md):
+Roles (NOTES.md 2026-10-08; the design note is fallacy-detection's
+docs/published-pins-statt-kopien.md):
 
 - ``output/`` is the run ledger; comparing runs goes through RunIndex.
 - ``pins.yaml`` is the publication layer: the decision which run feeds
@@ -357,7 +358,7 @@ def coordinate_from_spec(spec: str, *, artifact_key: str = "") -> str:
 
     Raises:
         PinError: If *spec* is not ``pin:<coordinate>`` — file paths are
-            no longer a preload source (docs/published-pins-statt-kopien.md).
+            no longer a preload source (NOTES.md 2026-10-08).
     """
     where = f" for '{artifact_key}'" if artifact_key else ""
     if not isinstance(spec, str) or not spec.startswith(PIN_PREFIX):

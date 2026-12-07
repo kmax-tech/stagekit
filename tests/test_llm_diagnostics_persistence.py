@@ -1,6 +1,6 @@
 """Parse diagnostics of EVERY parser must be persisted per stage.
 
-Covers audit finding A4 (docs/audit-2026-09-02.md): workflow stages pass
+Covers audit finding A4 (fallacy-detection, docs/audit-2026-09-02.md): workflow stages pass
 their own registry parser per step, so diagnostics live under cache_ids
 other than the model's default parser. The executor used to save only
 ``stats.parse_diagnostics[model.parser.cache_id]`` — every step-parser

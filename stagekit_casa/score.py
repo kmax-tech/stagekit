@@ -24,7 +24,8 @@ the unit CASA samples contexts for — not a pipeline stage. The names are
 those of the lab run and of the registered protocol in fallacy-detection
 (PROTOCOL-casa-repro.md), which is why they are kept.
 
-Two denominators in the metrics: ``eval_predictions`` scores the items
+Two denominators in the metrics: a scoring stage fed ``predictions``
+(fallacy-detection: ``eval_predictions``) scores the items
 that got a verdict (lab convention, n=196 on BIG-bench); ``*_all_items``
 here counts skipped items as wrong (the paper scores every item).
 """

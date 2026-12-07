@@ -6,7 +6,8 @@ artifact contracts, preload-stage resolution, and preloaded-artifact
 integrity (existence, hashes, schema) — WITHOUT executing a single
 stage, loading a model, or writing to ``output/``.
 
-Used by ``run_experiment --dry-run`` to inspect an experiment's combos
+Used by a project's runner (in fallacy-detection: ``run_experiment
+--dry-run``) to inspect an experiment's combos
 before committing compute, and to render the pipeline DAG (ASCII for
 the terminal, Mermaid for pasting into Markdown).
 """

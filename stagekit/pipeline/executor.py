@@ -539,7 +539,7 @@ class PipelineExecutor:
 
         Returns (result, table_method).  table_method is non-None only for
         stages that declare themselves as the primary metric source for
-        table_summary (e.g. eval_predictions, svm_clf, bert_text_clf).
+        table_summary (a scoring or classifier stage of a topic).
         """
         stage_dir = self.run_manager.stage_dir(stage_name)
 

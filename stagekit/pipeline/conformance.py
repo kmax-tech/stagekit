@@ -2,13 +2,14 @@
 
 Checks for these extension kinds: data loader, stage, prompt and parser
 (alone and as an LLM task's pair), artifact schema. Not checked: the
-kinds derivation, pipeline check and run-name label (a topic's
-registrations there are held only by the map-completeness test in
-tests/test_core_boundary.py). Each check imports the registered module
+kinds derivation, pipeline check and run-name label (for those only the
+registry itself is held: every LazyRegistry has its entry in
+``REGISTRY_HOMES``, tests/test_topics.py). Each check imports the registered module
 through its registry and reads the declarations; ``check_data_loader``
 also loads a sample the caller provides. Each returns the problems it
 found as messages (empty: conforms). A topic runs them over everything it
-registers in its tests (here: ``tests/test_conformance.py``); a failure
+registers in its tests (here: ``tests/test_casa_topic.py`` for the CASA
+topic); a failure
 there says which promise to the framework an extension breaks before a
 run finds out.
 """

@@ -50,7 +50,7 @@ from stagekit.utils.registry import LazyRegistry
 #: registry kind (as a topic writes it: lower-case words separated by
 #: spaces, the registry's own ``kind``) -> "module:attribute" of the
 #: framework's registry. Every LazyRegistry of the framework is here
-#: (tests/test_core_boundary.py).
+#: (tests/test_topics.py holds that).
 REGISTRY_HOMES: dict[str, str] = {
     "stage": "stagekit.pipeline.registry:STAGE_REGISTRY",
     "prompt": "stagekit.prompts.registry:PROMPT_REGISTRY",

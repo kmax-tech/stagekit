@@ -100,8 +100,9 @@ class KFoldEntry(TypedDict):
 class KFoldAssignment(TypedDict):
     """Typed contract for persisted k-fold assignment files.
 
-    Written by ``kfold_split`` stage into ``{split_dir}/kfold/``.
-    Consumed by ``resolve_folds()`` in classify stages.
+    Written by a topic's k-fold stage into ``{split_dir}/kfold/`` and read
+    by its classifier stages (fallacy-detection: ``kfold_split``,
+    ``resolve_folds()``).
 
     Kept separate from ``SplitResult`` because the semantics differ:
     SplitResult is one split (train/test/dev), while KFoldAssignment

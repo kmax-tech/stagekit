@@ -12,7 +12,8 @@ The hash carries the version of the formula that made it:
 ``v<N>-<sha256 hex>``. A hash without the prefix (64 hex digits) is
 formula 1 — every hash stored up to 2026-11-03, made by a formula that
 changed on purpose eight times since 2026-05-20 without saying so
-(stagekit plan, step 0: 39 of 44 pins no longer recompute to their stored
+(stagekit plan in labkit, docs/notes/2026-11-03-stagekit-plan.md, step 0:
+39 of 44 pins no longer recompute to their stored
 hash). Two hashes of different versions are not compared: the runs may
 be equivalent, the formula cannot tell. A stored hash is never rewritten
 — it is the run's identity of its time. Add a new version (and keep the
@@ -134,7 +135,7 @@ def instrument_snapshot(cfg_dict: dict) -> dict:
     live in the registries, not in the config. Without this snapshot two
     runs that differ only in a prompt's wording share one repro hash:
     the runner skipped such a run as "equivalent" and the export refused
-    the second on the first one's pinned path (NOTES.md 2026-09-24).
+    the second on the first one's pinned path (fallacy-detection, NOTES.md 2026-09-24).
 
     Resolution per stage: the stage class's ``uses_prompts`` /
     ``uses_parsers`` declarations, the templates and parsers its config

@@ -1,6 +1,8 @@
 """Loading topics: each refusal names the topic, a loaded topic adds its names."""
 
+import ast
 import textwrap
+from pathlib import Path
 
 import pytest
 
@@ -82,10 +84,23 @@ def test_an_unknown_name_says_which_topics_were_loaded(isolated):
 
 
 def test_every_framework_registry_has_its_home():
-    """REGISTRY_HOMES resolves; the probe in test_core_boundary.py checks
-    that no LazyRegistry is missing from it."""
+    """REGISTRY_HOMES resolves, and no LazyRegistry of the framework is missing from it."""
     for kind in topics.REGISTRY_HOMES:
         assert topics.registry_of(kind)._kind == kind
+    assert lazy_registries_in_the_source() == set(topics.REGISTRY_HOMES.values())
+
+
+def lazy_registries_in_the_source() -> set[str]:
+    """Every module-level ``NAME = LazyRegistry(...)`` in stagekit, as "module:NAME"."""
+    package = Path(topics.__file__).resolve().parents[1]
+    found = set()
+    for path in package.rglob("*.py"):
+        module = ".".join(path.relative_to(package.parent).with_suffix("").parts)
+        for node in ast.parse(path.read_text(encoding="utf-8")).body:
+            if (isinstance(node, ast.Assign) and isinstance(node.value, ast.Call)
+                    and getattr(node.value.func, "id", None) == "LazyRegistry"):
+                found |= {f"{module}:{t.id}" for t in node.targets if isinstance(t, ast.Name)}
+    return found
 
 
 def test_a_topic_loads_the_topics_it_requires_first(isolated):

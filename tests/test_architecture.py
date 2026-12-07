@@ -1,7 +1,7 @@
 """stagekit stands alone: no module imports a topic, the registries know the framework only.
 
 The boundary fallacy-detection held as a test before the split
-(tests/test_core_boundary.py there, 2026-11-03): a topic enters through
+(tests/test_core_boundary.py there until 2026-11-03, since removed): a topic enters through
 what it registers (stagekit/run/topics.py), never by an import from here.
 Imports inside functions count.
 """
@@ -25,7 +25,10 @@ def modules() -> dict[str, Path]:
 
 
 def foreign_imports(path: Path) -> list[str]:
-    """Imports of ``src`` (where topics live) anywhere in *path*."""
+    """Imports of ``src`` (where a project's topics live) anywhere in *path*.
+
+    That stagekit does not import ``stagekit_casa`` either is held in
+    tests/test_casa_topic.py."""
     found = []
     for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
         names = []

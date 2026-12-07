@@ -21,7 +21,7 @@ Stages, in pipeline order::
 
 Both claim stages write the same ``claims`` artifact, so the chain after
 them does not know which one ran. Why the port looks the way it does:
-NOTES.md, "CASA subsystem".
+NOTES.md, 2026-12-07.
 """
 
 #: stages whose artifacts another run may read through a pin (stagekit/run/pins.py)

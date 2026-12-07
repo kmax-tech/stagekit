@@ -1,6 +1,6 @@
 # Plan: Die neun offenen Punkte des Audits vom 7.12. beheben, bevor im Paper-Labor ein Experiment läuft
 
-**Stand:** 2026-12-07 · Schritt 7 von 9 · arbeitet nicht; nächster Schritt ist 7 (unten unter „Nächster Schritt“), nichts wartet auf Max
+**Stand:** 2026-12-07 · Schritt 8 von 9 · arbeitet nicht; nächster Schritt ist 8 (unten unter „Nächster Schritt“), nichts wartet auf Max
 
 **Ziel.** Ein CASA-Ergebnis kann nicht mehr still falsch sein, Fehlermeldungen führen in diesem Repo nicht mehr ins Leere, und Text und Code beschreiben dasselbe. Befunde mit Stelle und Beleg: `dev/AUDIT-2026-12-07.md` (Nummern A1–D5 dort; der Abschnitt „Stand der Behebung“ nennt je Befund den Stand).
 
@@ -16,13 +16,13 @@ Ein Commit je Schritt; jeder neue Test war vorher rot, wo nicht anders vermerkt.
 4. ✓ Korrekturen im Ausführer (A6, A7, A8, A10), `0f884cb` und `dacd827`: unbekannter Prompt oder Antwortleser wird mit der Stufe benannt; `artifact_config_keys` und Prüfung des ganzen Artefaktschlüssels vor dem Lauf; `labkit>=0.108.0`; ein Modell wird nur für Stufen geladen und vermerkt, die `requires_model` anmelden.
 5. ✓ Namen und Zähler bei CASA (B1–B5), `e6b5cb8`: Zähler `n_items_unlabelled`; `resolve_upstream_artifact` verlangt genau eine Abhängigkeit; die zwei Bedeutungen von `ps_mean`, das Wort „stage“ in den Kennzahlen und die zwei Bedingungen für „Antwort fehlt“ stehen in den Docstrings.
 6. ✓ Architektur-Referenz (C2): `docs/architecture.md` beschreibt dieses Repo (Pakete, Weg eines Laufs, Stufen, Themen, Modelle und Cache, Laufkennung und Pins); `.claude/commands/experiment.md` ist per `git rm` entfernt, `README.md:9` verweist auf die neue Seite. Geprüft: alle 202 dort in Backticks genannten Pfade und Namen gegen das Repo, vier ohne Treffer sind Dateien des Projekts oder des Laufs (`config/config.yaml`, `published/pins.yaml`, `config_used.yaml`, `run_inputs.yaml`).
-7. ○ Veraltete Verweise (C1, C3–C5) nachziehen; `docs/coding-style.md` vom Master holen.
+7. ✓ Veraltete Verweise (C1, C3–C5): 44 Stellen in Docstrings, Kommentaren und einer Fehlermeldung zeigen jetzt auf das, was hier liegt, oder nennen fallacy-detection als Ort. Neu: `tests/test_topics.py` hält, dass jede Registry des Kerns in `REGISTRY_HOMES` steht (war mit einem entfernten Eintrag rot). `docs/coding-style.md` ist der Master-Stand `7276b9df0647`. Nicht angefasst: datierte Einträge in `NOTES.md` (Geschichte) und `TODO.md:35`.
 8. ○ Doppelungen (D1–D5) zusammenlegen, zuerst die mit abweichendem Verhalten.
 9. ○ Eigene Prüfung des Repos: Pre-Commit-Hook mit `pytest`, `pyright`, `ruff`; automatisch behebbare Stilbefunde als eigener Commit.
 
 ## Nächster Schritt
 
-Schritt 7. Die veralteten Verweise stehen in `dev/audit-2026-12-07-drift.md`, Gruppen (a) und (b): Hinweise in Fehlermeldungen und rund 47 Verweise in Docstrings und Kommentaren auf Dateien, Klassen und Notizen, die in fallacy-detection blieben oder umbenannt wurden (darunter `tests/test_core_boundary.py`, `tests/test_conformance.py`, `LLMEnrichStage` in `stagekit/stages/base.py:584`, `docs/published-pins-statt-kopien.md` in `stagekit/run/pins.py:17`, `run_experiment --dry-run` in `stagekit/pipeline/preflight.py:9`). Je Verweis: auf das zeigen, was hier liegt, oder streichen. `docs/coding-style.md` mit dem Master `~/.claude/resources/coding-style.md` vergleichen und von dort holen. Danach Schritt 8 nach `dev/audit-2026-12-07-homes.md`.
+Schritt 8. Die Doppelungen D1–D5 stehen mit Fundstellen in `dev/audit-2026-12-07-homes.md` und im Register `dev/AUDIT-2026-12-07.md`. Reihenfolge: zuerst die, bei denen die zwei Fassungen sich unterschiedlich verhalten. Je Doppelung ein Commit; eine Fassung bleibt, die andere ruft sie auf. Danach Schritt 9 (Hook mit `pytest`, `pyright`, `ruff`; `ruff check` meldet derzeit 370 Befunde, 283 davon automatisch behebbar).
 
 Nach jedem Schritt: `.venv/bin/python -m pytest tests/ -q` hier und `python -m pytest tests/ -q` in `/Users/max/projects/fallacy-detection` (pyenv-Umgebung `argument-fallacies`, stagekit dort editierbar eingebunden); erwartet sind hier 1 roter Test (`torch`), dort die fünf unten.
 
@@ -40,4 +40,5 @@ Nach jedem Schritt: `.venv/bin/python -m pytest tests/ -q` hier und `python -m p
 - Nicht geprüft: ein Lauf mit einem echten Modell, weder für CASA noch für die Änderung am Ausführer. Eine Themen-Stufe, die ein Modell benutzt, ohne `requires_model` anzumelden, bekäme jetzt keines und scheiterte beim ersten Zugriff.
 - Nicht nachgezogen: `/Users/max/projects/fallacy-detection/src/parsers/tournament.py:48` wirft bei fehlendem Feld weiter `ValueError` und wird deshalb weiter wiederholt (Schritt 2 gilt dort erst mit `ParserContractError`).
 - Schritt 6 ändert nur Text; `pytest tests/` hier danach 650 bestanden, 1 rot wie zuvor, fallacy-detection nicht erneut gelaufen.
-- Nicht geprüft: Schritte 7–9.
+- Schritt 7, geprüft: `pytest tests/` hier 650 bestanden, 1 rot wie zuvor; fallacy-detection ohne die zwei Dateien mit den bekannten roten Tests 1175 bestanden, Exit 0.
+- Nicht geprüft: Schritte 8–9.

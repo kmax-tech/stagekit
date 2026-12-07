@@ -10,8 +10,8 @@ a misconfigured server. Started without ``--reasoning-parser``, vLLM puts a
 reasoning model's thinking trace inside ``content``, and nothing about the
 response looks wrong.
 
-What that costs is measured in tests/test_parser_trace_robustness.py rather
-than assumed. Our parser scans bottom-up for the last JSON line, so a trace
+What that costs is measured (fallacy-detection,
+tests/test_parser_trace_robustness.py) rather than assumed. Our parser scans bottom-up for the last JSON line, so a trace
 followed by a complete answer still parses correctly — the danger is the
 token budget. A deepseek-r1 trace runs ~1500 characters (~400 tokens); a
 max_tokens sized for the answer alone is spent before the answer starts, and
@@ -245,8 +245,7 @@ class VllmBackend(LLMBackend):
                 f"spends the token budget before the answer starts and can "
                 f"leave a draft verdict as the last JSON object in the "
                 f"response — reported as the answer, with no parse error "
-                f"(see NOTES.md 2026-09-01 and "
-                f"tests/test_parser_trace_robustness.py).\n"
+                f"(see stagekit's NOTES.md, 2026-09-01).\n"
                 f"Restart vllm serve with --reasoning-parser for this model, "
                 f"or set reasoning: false if it truly does not think."
             )

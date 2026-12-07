@@ -49,8 +49,7 @@ def compose_app_config(overrides: list[str], *, config_dir: Path | None = None) 
     """THE config-composition sequence — single source of truth.
 
     Hydra compose of the root ``config`` with *overrides*, converted to
-    a validated AppConfig with resolved paths. Every runner (experiment,
-    baseline, dataset build, story generation, debug, refinement) calls
+    a validated AppConfig with resolved paths. Every runner of a project calls
     this instead of hand-rolling initialize/compose/convert/configure —
     a Hydra API or config-name change happens in exactly one place.
     *config_dir*: an experiment's own config directory, searched before
@@ -69,7 +68,7 @@ def config_topics(config_dir: Path | None = None) -> tuple[str, ...]:
     """The topics the root config names (``topics:`` in config.yaml).
 
     For code that needs the registries before or without composing a run
-    config: the experiment runner before it builds combos, the repro hash
+    config: a project's experiment runner before it builds combos, the repro hash
     of a stored config that names no topics. Without *config_dir*, a
     project root that has no ``config/config.yaml`` (an experiment area
     composing its own config directory) names no topics: ``()``.
@@ -108,7 +107,7 @@ def build_run_group(
     is a ``__``-separated string like
     ``experiment_name__model__data__pipeline``.
 
-    This replaces ad-hoc inline construction in the experiment runners so
+    This replaces ad-hoc inline construction in a project's runners so
     that logically different combos always land in distinct groups.
     """
     parts = [experiment_name]

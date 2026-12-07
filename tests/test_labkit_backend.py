@@ -2,7 +2,7 @@
 
 labkit's cache needs a labkit run; these tests bind a stand-in with the
 same ``complete`` signature. The real cache runs in fallacy-detection's
-area experiments/02-pilot-bigbench-zs-raw (step 4b of the stagekit plan).
+area experiments/02-pilot-bigbench-zs-raw (step 4b of the stagekit plan, labkit docs/notes/2026-11-03-stagekit-plan.md).
 """
 
 from types import SimpleNamespace

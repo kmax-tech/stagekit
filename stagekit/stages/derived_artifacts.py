@@ -13,7 +13,8 @@ The key follows the ``<stage>.<field>`` convention under the pseudo-stage
 prefix (``cf_likelihoods_…``, unchanged from the producer's artifact),
 the pseudo-stage says who made it. One function, two call sites: the
 executor materialises every declared key into ``ctx.artifacts`` right
-after preloading (single-mode consumers), and ``load_mode_artifacts``
+after preloading (single-mode consumers), and a topic's loader for
+stacked modes (fallacy-detection: ``load_mode_artifacts``)
 derives per pinned mode (multi-mode stacking reads the pins directly).
 
 Why not in the pin: a pin names what a run wrote, hashed. A derivation
