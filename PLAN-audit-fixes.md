@@ -1,6 +1,6 @@
 # Plan: Die neun offenen Punkte des Audits vom 7.12. beheben, bevor im Paper-Labor ein Experiment läuft
 
-**Stand:** 2026-12-07 · Schritt 6 von 9 · arbeitet nicht; nächster Schritt ist 6 (unten unter „Nächster Schritt“), nichts wartet auf Max
+**Stand:** 2026-12-07 · Schritt 7 von 9 · arbeitet nicht; nächster Schritt ist 7 (unten unter „Nächster Schritt“), nichts wartet auf Max
 
 **Ziel.** Ein CASA-Ergebnis kann nicht mehr still falsch sein, Fehlermeldungen führen in diesem Repo nicht mehr ins Leere, und Text und Code beschreiben dasselbe. Befunde mit Stelle und Beleg: `dev/AUDIT-2026-12-07.md` (Nummern A1–D5 dort; der Abschnitt „Stand der Behebung“ nennt je Befund den Stand).
 
@@ -15,14 +15,14 @@ Ein Commit je Schritt; jeder neue Test war vorher rot, wo nicht anders vermerkt.
 3. ✓ Pin-Kommando (A5, A9), `53d5fe8`, in fallacy-detection `dba96b55`: `python -m stagekit.run.pin` liegt in stagekit, `scripts.pin` dort leitet weiter; das Pin-Modul lädt die Themen des Projekts selbst; die Ablehnung nennt die geladenen Themen.
 4. ✓ Korrekturen im Ausführer (A6, A7, A8, A10), `0f884cb` und `dacd827`: unbekannter Prompt oder Antwortleser wird mit der Stufe benannt; `artifact_config_keys` und Prüfung des ganzen Artefaktschlüssels vor dem Lauf; `labkit>=0.108.0`; ein Modell wird nur für Stufen geladen und vermerkt, die `requires_model` anmelden.
 5. ✓ Namen und Zähler bei CASA (B1–B5), `e6b5cb8`: Zähler `n_items_unlabelled`; `resolve_upstream_artifact` verlangt genau eine Abhängigkeit; die zwei Bedeutungen von `ps_mean`, das Wort „stage“ in den Kennzahlen und die zwei Bedingungen für „Antwort fehlt“ stehen in den Docstrings.
-6. ○ Architektur-Referenz (C2): `.claude/commands/experiment.md` durch eine Seite ersetzen, die dieses Repo beschreibt.
+6. ✓ Architektur-Referenz (C2): `docs/architecture.md` beschreibt dieses Repo (Pakete, Weg eines Laufs, Stufen, Themen, Modelle und Cache, Laufkennung und Pins); `.claude/commands/experiment.md` ist per `git rm` entfernt, `README.md:9` verweist auf die neue Seite. Geprüft: alle 202 dort in Backticks genannten Pfade und Namen gegen das Repo, vier ohne Treffer sind Dateien des Projekts oder des Laufs (`config/config.yaml`, `published/pins.yaml`, `config_used.yaml`, `run_inputs.yaml`).
 7. ○ Veraltete Verweise (C1, C3–C5) nachziehen; `docs/coding-style.md` vom Master holen.
 8. ○ Doppelungen (D1–D5) zusammenlegen, zuerst die mit abweichendem Verhalten.
 9. ○ Eigene Prüfung des Repos: Pre-Commit-Hook mit `pytest`, `pyright`, `ruff`; automatisch behebbare Stilbefunde als eigener Commit.
 
 ## Nächster Schritt
 
-Schritt 6. Ausgangslage: `.claude/commands/experiment.md` (rund 560 Zeilen) beschreibt Verzeichnisbaum, Kommandos und Stufenlisten von fallacy-detection; die 22 Einzelbefunde stehen in `dev/audit-2026-12-07-drift.md` ab Zeile 78. fallacy-detection hat eine eigene Kopie derselben Datei (`/Users/max/projects/fallacy-detection/.claude/commands/experiment.md`), die dort richtig ist. Zu tun: hier eine kurze Architekturseite schreiben (Pakete `stagekit/` und `stagekit_casa/`, Weg eines Laufs durch Konfiguration → Ausführer → Stufe → Modellaufruf → Artefakt, Themen und was sie anmelden, Pins), jede Aussage am Code geprüft; `README.md` verweist dann auf sie. Danach Schritt 7 nach derselben Liste (`dev/audit-2026-12-07-drift.md`, Gruppen a und b), Schritt 8 nach `dev/audit-2026-12-07-homes.md`.
+Schritt 7. Die veralteten Verweise stehen in `dev/audit-2026-12-07-drift.md`, Gruppen (a) und (b): Hinweise in Fehlermeldungen und rund 47 Verweise in Docstrings und Kommentaren auf Dateien, Klassen und Notizen, die in fallacy-detection blieben oder umbenannt wurden (darunter `tests/test_core_boundary.py`, `tests/test_conformance.py`, `LLMEnrichStage` in `stagekit/stages/base.py:584`, `docs/published-pins-statt-kopien.md` in `stagekit/run/pins.py:17`, `run_experiment --dry-run` in `stagekit/pipeline/preflight.py:9`). Je Verweis: auf das zeigen, was hier liegt, oder streichen. `docs/coding-style.md` mit dem Master `~/.claude/resources/coding-style.md` vergleichen und von dort holen. Danach Schritt 8 nach `dev/audit-2026-12-07-homes.md`.
 
 Nach jedem Schritt: `.venv/bin/python -m pytest tests/ -q` hier und `python -m pytest tests/ -q` in `/Users/max/projects/fallacy-detection` (pyenv-Umgebung `argument-fallacies`, stagekit dort editierbar eingebunden); erwartet sind hier 1 roter Test (`torch`), dort die fünf unten.
 
@@ -39,4 +39,5 @@ Nach jedem Schritt: `.venv/bin/python -m pytest tests/ -q` hier und `python -m p
 - Geprüft am Bestand von fallacy-detection: alle 44 festgehaltenen Läufe bieten ohne vorheriges Laden der Themen genau das an, was ihr Eintrag hält (Schritt 3); die zwei CASA-Läufe und die 157 Läufe wie unter „Entscheidungen“.
 - Nicht geprüft: ein Lauf mit einem echten Modell, weder für CASA noch für die Änderung am Ausführer. Eine Themen-Stufe, die ein Modell benutzt, ohne `requires_model` anzumelden, bekäme jetzt keines und scheiterte beim ersten Zugriff.
 - Nicht nachgezogen: `/Users/max/projects/fallacy-detection/src/parsers/tournament.py:48` wirft bei fehlendem Feld weiter `ValueError` und wird deshalb weiter wiederholt (Schritt 2 gilt dort erst mit `ParserContractError`).
-- Nicht geprüft: Schritte 6–9.
+- Schritt 6 ändert nur Text; `pytest tests/` hier danach 650 bestanden, 1 rot wie zuvor, fallacy-detection nicht erneut gelaufen.
+- Nicht geprüft: Schritte 7–9.

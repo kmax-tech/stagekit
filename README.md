@@ -6,7 +6,7 @@ It was split off from fallacy-detection on 2026-11-03, its first topic. This rep
 
 A project using stagekit has `config/config.yaml` (it names its topics) and runs from its root, or sets `STAGEKIT_PROJECT_ROOT` (`stagekit/config/paths.py`). An experiment area that composes its own config directory (`compose_app_config(config_dir=…)`) sets the variable and needs no `config/config.yaml` at the root. The interface is provisional (0.x) until a second topic runs on it unchanged (plan, step 6).
 
-Architecture reference: `.claude/commands/experiment.md`. Code style: `docs/coding-style.md`. Why hard problems were solved as they were: `NOTES.md`.
+Architecture: `docs/architecture.md`. Code style: `docs/coding-style.md`. Why hard problems were solved as they were: `NOTES.md`.
 
 ```bash
 pip install -e .            # or -e .[bert,tracking]
