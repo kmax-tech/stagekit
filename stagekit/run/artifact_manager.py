@@ -2,8 +2,13 @@
 from pathlib import Path
 from typing import Any
 
-from stagekit.utils.serialization import load_json, load_json_safe, load_jsonl, save_json, save_jsonl
-
+from stagekit.utils.serialization import (
+    load_json,
+    load_json_safe,
+    load_jsonl,
+    save_json,
+    save_jsonl,
+)
 
 STAGE_OUTPUTS_DIRNAME = "stage_outputs"
 

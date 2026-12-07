@@ -11,7 +11,7 @@ from abc import abstractmethod
 from pathlib import Path
 from typing import Any
 
-from stagekit.stages.base import PipelineStage, StageResult, StageContext
+from stagekit.stages.base import PipelineStage, StageContext, StageResult
 from stagekit.stages.canonical.schema import validate_canonical_batch
 from stagekit.utils.serialization import save_jsonl
 
@@ -54,7 +54,7 @@ class CanonicalStageBase(PipelineStage):
     optional_config = ["canonical_version"]
     provides_artifacts = ["canonical_output"]
 
-    def run(self, model: Any, data: Any, ctx: StageContext) -> StageResult:  # noqa: ARG002
+    def run(self, model: Any, data: Any, ctx: StageContext) -> StageResult:
         co = self.get_config(ctx.stage_cfg)
         output_path = Path(co["output_path"])
         output_path.parent.mkdir(parents=True, exist_ok=True)

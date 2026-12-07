@@ -4,7 +4,7 @@ from __future__ import annotations
 import logging
 from dataclasses import asdict, is_dataclass
 from pathlib import Path
-from typing import Any, Dict, Optional, cast, Literal
+from typing import Any, Literal, cast
 
 from stagekit.config.classes import TrackingConfig
 
@@ -15,9 +15,9 @@ logger = logging.getLogger(__name__)
 # Helpers
 # ---------------------------------------------------------------------
 def _flatten_dict(
-    data: Dict[str, Any], parent_key: str = "", sep: str = "."
-) -> Dict[str, Any]:
-    items: Dict[str, Any] = {}
+    data: dict[str, Any], parent_key: str = "", sep: str = "."
+) -> dict[str, Any]:
+    items: dict[str, Any] = {}
     for k, v in data.items():
         new_key = f"{parent_key}{sep}{k}" if parent_key else k
         if isinstance(v, dict):
@@ -53,8 +53,8 @@ class RunTracker:
         run_name: str,
         run_type: str,
         run_dir: Path,
-        params: Optional[dict] = None,
-        tags: Optional[dict] = None,
+        params: dict | None = None,
+        tags: dict | None = None,
     ):
         self.cfg = cfg
         self.run_name = run_name
@@ -158,7 +158,7 @@ class RunTracker:
     # ------------------------------------------------------------------
     # Metrics
     # ------------------------------------------------------------------
-    def log_metric(self, name: str, value: Any, step: Optional[int] = None):
+    def log_metric(self, name: str, value: Any, step: int | None = None):
         """Log one scalar metric to the active trackers.
 
         Non-numeric values are skipped with a debug line — an explicit
@@ -190,8 +190,8 @@ class RunTracker:
 
     def log_metrics(
         self,
-        metrics: Dict[str, Any],
-        step: Optional[int] = None,
+        metrics: dict[str, Any],
+        step: int | None = None,
         prefix: str = "",
     ):
         for k, v in metrics.items():
@@ -201,7 +201,7 @@ class RunTracker:
     # ------------------------------------------------------------------
     # Artifacts
     # ------------------------------------------------------------------
-    def log_artifact(self, path: Path, artifact_path: Optional[str] = None):
+    def log_artifact(self, path: Path, artifact_path: str | None = None):
         if self._mlflow_active and self._mlflow is not None:
             if path.is_dir():
                 self._mlflow.log_artifacts(str(path), artifact_path=artifact_path)

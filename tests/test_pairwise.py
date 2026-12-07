@@ -50,7 +50,11 @@ def test_ab_letter_required_reads_as_ab_letter_and_fails_without_a_letter(answer
 
 
 def test_ab_letter_and_answer_text_never_repair_the_answer():
-    from stagekit.parsers.answers import ABLetterParser, ABLetterRequiredParser, AnswerTextParser
+    from stagekit.parsers.answers import (
+        ABLetterParser,
+        ABLetterRequiredParser,
+        AnswerTextParser,
+    )
 
     for parser in (ABLetterParser(), ABLetterRequiredParser(), AnswerTextParser()):
         repair = parser.repair_answer('{"pick": "A"', enabled=True)

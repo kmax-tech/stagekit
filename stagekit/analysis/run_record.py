@@ -6,10 +6,10 @@ either a pipeline run directory or a single fusion model result file.
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
-from typing import Iterable, Optional
 
 
 @dataclass(frozen=True)
@@ -22,8 +22,8 @@ class PipelineFields:
     model_name: str = ""
     data_name: str = ""
     prompt_nbr: int = 1
-    llm_task_name: Optional[str] = None
-    llm_template: Optional[str] = None
+    llm_task_name: str | None = None
+    llm_template: str | None = None
     repro_hash: str = ""
     # Today's formula over the stored config_used.yaml; "" when the
     # snapshot carries no instrument (stored before 2026-09-24), whose
@@ -40,9 +40,9 @@ class RunRecord:
     run_dir: Path
     experiment_name: str
     status: str = "unknown"
-    timestamp: Optional[str] = None
+    timestamp: str | None = None
 
-    pipeline: Optional[PipelineFields] = None
+    pipeline: PipelineFields | None = None
     # Coordinates in published/pins.yaml that point at this run. A pinned
     # run feeds a downstream pipeline and is exempt from every cleanup of
     # output/ (stagekit/run/pins.py).
@@ -57,19 +57,19 @@ class FilterSpec:
     Supports both `index.filter(seed=42)` kwargs and
     `index.filter(spec=FilterSpec(seed=42))` for composition.
     """
-    run_type: Optional[str] = None
-    experiment_name: Optional[str | Iterable[str]] = None
-    model_name: Optional[str | Iterable[str]] = None
-    dataset_name: Optional[str | Iterable[str]] = None
-    prompt_nbr: Optional[int | Iterable[int]] = None
-    llm_task: Optional[str | Iterable[str]] = None
-    llm_template: Optional[str | Iterable[str]] = None
-    pipeline_name: Optional[str | Iterable[str]] = None
-    run_group: Optional[str | Iterable[str]] = None
-    status: Optional[str | Iterable[str]] = None
-    within_dir: Optional[Path | str] = None
-    since: Optional[str | datetime] = None
-    until: Optional[str | datetime] = None
+    run_type: str | None = None
+    experiment_name: str | Iterable[str] | None = None
+    model_name: str | Iterable[str] | None = None
+    dataset_name: str | Iterable[str] | None = None
+    prompt_nbr: int | Iterable[int] | None = None
+    llm_task: str | Iterable[str] | None = None
+    llm_template: str | Iterable[str] | None = None
+    pipeline_name: str | Iterable[str] | None = None
+    run_group: str | Iterable[str] | None = None
+    status: str | Iterable[str] | None = None
+    within_dir: Path | str | None = None
+    since: str | datetime | None = None
+    until: str | datetime | None = None
 
 
 # Declarative mapping: FilterSpec field → RunRecord attribute path(s).

@@ -28,7 +28,6 @@ from __future__ import annotations
 import json
 import logging
 from dataclasses import dataclass
-from typing import Optional
 
 from stagekit.analysis.run_index import RunIndex
 from stagekit.analysis.run_record import FilterSpec, RunRecord
@@ -44,15 +43,15 @@ class TableRow:
     method: str
     stage: str
     dataset: str
-    model: Optional[str]
-    eval_mode: Optional[str]
+    model: str | None
+    eval_mode: str | None
     metrics: dict[str, float]
 
     # Optional table_summary fields
-    mode: Optional[str] = None
-    variant: Optional[str] = None
-    source_model: Optional[str] = None
-    n_folds: Optional[int] = None
+    mode: str | None = None
+    variant: str | None = None
+    source_model: str | None = None
+    n_folds: int | None = None
 
     # Run provenance (added by aggregator)
     run_id: str = ""
@@ -91,7 +90,7 @@ class PipelineTableAggregator:
         4. Deduplicate by repro_hash (keep latest)
     """
 
-    def __init__(self, *, index: Optional[RunIndex] = None):
+    def __init__(self, *, index: RunIndex | None = None):
         self._index = index
 
     def _get_index(self) -> RunIndex:
@@ -101,7 +100,7 @@ class PipelineTableAggregator:
 
     def collect(
         self,
-        spec: Optional[FilterSpec] = None,
+        spec: FilterSpec | None = None,
         *,
         deduplicate: bool = True,
         **kwargs,
@@ -209,7 +208,7 @@ class PipelineTableAggregator:
 
     def collect_as_dicts(
         self,
-        spec: Optional[FilterSpec] = None,
+        spec: FilterSpec | None = None,
         **kwargs,
     ) -> list[dict]:
         """Like :meth:`collect` but returns plain dicts."""
@@ -217,7 +216,7 @@ class PipelineTableAggregator:
 
     def summary(
         self,
-        spec: Optional[FilterSpec] = None,
+        spec: FilterSpec | None = None,
         **kwargs,
     ) -> str:
         """Human-readable summary of collected table rows."""

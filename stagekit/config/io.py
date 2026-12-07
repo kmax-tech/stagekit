@@ -1,12 +1,12 @@
-from typing import Type, Any
-from omegaconf import OmegaConf
-import stagekit.config.paths as s
+from typing import Any
 
+from omegaconf import OmegaConf
+
+import stagekit.config.paths as s
 from stagekit.config.classes import ModelConfig
 
 
-
-def merge_to_dataclass(cls: Type[Any], override) -> Any:
+def merge_to_dataclass(cls: type[Any], override) -> Any:
     """Merge an OmegaConf/dict override into a dataclass default and return a plain object.
 
     This is the single implementation of the structured-merge-to_object
@@ -17,7 +17,7 @@ def merge_to_dataclass(cls: Type[Any], override) -> Any:
     return OmegaConf.to_object(merged)
 
 
-def load_named_config(name: str, subdir: str, cls: Type[Any]) -> Any:
+def load_named_config(name: str, subdir: str, cls: type[Any]) -> Any:
     """
     Load YAML config from config/<subdir>/<name>.yaml and convert to dataclass 'cls'.
     """

@@ -2,7 +2,7 @@ import logging
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, ClassVar, List, Optional
+from typing import Any, ClassVar
 
 from stagekit.config.classes import AppConfig, PipelineStageConfig
 from stagekit.config.paths import project_path
@@ -23,7 +23,7 @@ class StageResult:
     """Structured return type for pipeline stages."""
     metrics: dict
     artifacts: dict
-    data: Optional[Any] = None
+    data: Any | None = None
 
 
 @dataclass
@@ -87,10 +87,10 @@ class PipelineStage:
     requires_model: bool = False
     requires_data: bool = False
     manages_own_prompts: bool = False  # True = stage sets parser/template itself, no llm_task needed
-    required_artifacts: List[str] = []
-    required_enrichments: List[str] = []
-    provides_enrichments: List[str] = []
-    provides_artifacts: List[str] = []
+    required_artifacts: list[str] = []
+    required_enrichments: list[str] = []
+    provides_enrichments: list[str] = []
+    provides_artifacts: list[str] = []
     # Artifacts of this stage that may cross the run boundary, i.e. be
     # pinned as another pipeline's input: {artifact_field: filename}.
     # Read by stagekit/run/pins.py for the stage types a loaded topic names
@@ -99,10 +99,10 @@ class PipelineStage:
     # unique across them.
     publishes: dict = {}
     _upstream_field: str | None = None
-    required_config: List[str] = []
+    required_config: list[str] = []
     # table_method is legal on EVERY stage: it names the stage's row in
     # the tables and the method segment of a baseline pin coordinate.
-    optional_config: List[str] = ["table_method"]
+    optional_config: list[str] = ["table_method"]
     artifact_schemas: dict = {}  # field → schema spec (see artifact_schemas.py)
     # Prompt and parser registry keys this stage uses (code-path stages
     # only — YAML-path stages get theirs from llm_task config), so
@@ -113,8 +113,8 @@ class PipelineStage:
     # at the step that would send it (not before the pipeline starts).
     # A single-step stage sends its llm_task template and is not checked here;
     # `uses_parsers` is not enforced.
-    uses_prompts: List[str] = []
-    uses_parsers: List[str] = []
+    uses_prompts: list[str] = []
+    uses_parsers: list[str] = []
     # Config keys (in config_override) whose values name templates / parsers
     # this stage sends: a name, a list of names, or a mapping whose values
     # are names (``{form: template}``). Counted like uses_prompts /
@@ -141,8 +141,8 @@ class PipelineStage:
     # input keys must exist (file or dir); output keys are created by the
     # stage, so only their parent directory must exist. get_config() hands
     # both out resolved below the project root (config.paths.project_path).
-    input_path_config_keys: List[str] = []
-    output_path_config_keys: List[str] = []
+    input_path_config_keys: list[str] = []
+    output_path_config_keys: list[str] = []
 
     # ------------------------------------------------------------------
     # Config-time validation (no data, no filesystem)
@@ -299,7 +299,7 @@ class PipelineStage:
     # ------------------------------------------------------------------
     # Config helpers
     # ------------------------------------------------------------------
-    def get_config(self, stage_cfg: Optional[PipelineStageConfig] = None) -> dict:
+    def get_config(self, stage_cfg: PipelineStageConfig | None = None) -> dict:
         """The stage's config_override (empty without one), its declared path
         keys (``input_path_keys``, ``output_path_keys``) resolved below the
         project root (``project_path``) — a copy; the config keeps its text."""
@@ -313,9 +313,9 @@ class PipelineStage:
 
     def get_provides_enrichments(
         self,
-        stage_cfg: Optional[PipelineStageConfig] = None,
-        cfg: Optional[AppConfig] = None,
-    ) -> List[str]:
+        stage_cfg: PipelineStageConfig | None = None,
+        cfg: AppConfig | None = None,
+    ) -> list[str]:
         """Return the annotation keys this stage writes.
 
         Override for stages where the key is determined by resolved config
@@ -326,9 +326,9 @@ class PipelineStage:
 
     def get_provides_artifacts(
         self,
-        stage_cfg: Optional[PipelineStageConfig] = None,
-        cfg: Optional[AppConfig] = None,
-    ) -> List[str]:
+        stage_cfg: PipelineStageConfig | None = None,
+        cfg: AppConfig | None = None,
+    ) -> list[str]:
         """Return the artifact field names this stage produces.
 
         These are bare field names (e.g. ``"raw_probs"``), not namespaced

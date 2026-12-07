@@ -1,8 +1,8 @@
 # stagekit/models/backends/ollama_backend.py
 import logging
+from threading import Lock
 
 import ollama
-from threading import Lock
 
 from stagekit.models.backends.backends_base import Answer, LLMBackend
 from stagekit.models.backends.factory import register_backend

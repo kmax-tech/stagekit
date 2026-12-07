@@ -1,11 +1,15 @@
 import json
 import logging
+from collections.abc import Callable
+from typing import Any
 
 import json_repair
-from typing import Any, Callable, Dict, List, Optional
 
 from stagekit.parsers.repair import (
-    AnswerRefusedError, AnswerRepair, describe_repair, refusal_message,
+    AnswerRefusedError,
+    AnswerRepair,
+    describe_repair,
+    refusal_message,
 )
 
 logger = logging.getLogger(__name__)
@@ -13,10 +17,10 @@ logger = logging.getLogger(__name__)
 
 def parse_json_lenient(
     response_str: str,
-    extract: "Callable[[Any], Optional[dict]]",
+    extract: "Callable[[Any], dict | None]",
     *,
     parser_name: str,
-) -> Optional[dict]:
+) -> dict | None:
     """Lenient JSON scan over an LLM response — a DELIBERATE tolerance.
 
     LLM output often wraps its JSON payload in prose or code fences, so
@@ -43,7 +47,7 @@ def parse_json_lenient(
         logger.warning("%s: empty response", parser_name)
         return None
 
-    def _try(candidate: str) -> Optional[dict]:
+    def _try(candidate: str) -> dict | None:
         try:
             obj = json.loads(candidate)
             return extract(obj)
@@ -101,12 +105,12 @@ class BaseResponseParser:
     # Required JSON keys in the LLM output (e.g. ["labels"]).
     # Subclasses that use it for validation (e.g. BayesianProbabilityParser)
     # reference self.OUTPUT_REQUIRED in parse().
-    OUTPUT_REQUIRED: List[str] = []
+    OUTPUT_REQUIRED: list[str] = []
 
     # Optional JSON Schema for schema-guided repair via json_repair.
     # When set, repair_json uses it to coerce types and fill defaults; an
     # answer whose value that changes counts as repaired (repair_answer).
-    OUTPUT_SCHEMA: Optional[Dict[str, Any]] = None
+    OUTPUT_SCHEMA: dict[str, Any] | None = None
 
     # ============================================================
     # Record → Fields
@@ -131,7 +135,7 @@ class BaseResponseParser:
     # ============================================================
     # Field Pre-processing (before template rendering)
     # ============================================================
-    def prepare_fields(self, fields: Dict[str, Any]) -> Dict[str, Any]:
+    def prepare_fields(self, fields: dict[str, Any]) -> dict[str, Any]:
         """
         Allow the parser to clean/modify/inject values.
         Example: lowercase labels, validate fields, add defaults, etc.
@@ -210,7 +214,7 @@ class BaseResponseParser:
     # ============================================================
     # Output Parsing
     # ============================================================
-    def parse(self, response_str: str, fields: Optional[Dict[str, Any]] = None):
+    def parse(self, response_str: str, fields: dict[str, Any] | None = None):
         """
         Convert raw LLM response into structured Python data.
 
@@ -225,11 +229,11 @@ class BaseResponseParser:
         self,
         response_str: str,
         *,
-        fields: Optional[Dict[str, Any]] = None,
-        entry_meta: Optional[Dict[str, Any]] = None,
-        template_str: Optional[str] = None,
+        fields: dict[str, Any] | None = None,
+        entry_meta: dict[str, Any] | None = None,
+        template_str: str | None = None,
         already_repaired: bool = False,
-    ) -> Optional[Any]:
+    ) -> Any | None:
         """Repair, parse, gate (OUTPUT_REQUIRED, template echo), log failures.
 
         Args:
@@ -311,8 +315,8 @@ class BaseResponseParser:
     def _log_failed_entry(
         self,
         response_str: str,
-        fields: Optional[Dict[str, Any]],
-        entry_meta: Optional[Dict[str, Any]],
+        fields: dict[str, Any] | None,
+        entry_meta: dict[str, Any] | None,
     ):
         parts = [
             f"PARSER FAILURE — {self.__class__.__name__} (cache_id={self.cache_id})",

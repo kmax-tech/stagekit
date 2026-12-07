@@ -1,11 +1,10 @@
-from typing import Dict, Type
 
 from stagekit.parsers.base import BaseResponseParser
 from stagekit.utils.registry import LazyRegistry
 
 #: The framework's own parsers (plain-text answers, stagekit/parsers/answers.py);
 #: a topic adds its entries when loaded (stagekit/run/topics.py).
-PARSER_MODULE_MAP: Dict[str, str] = {
+PARSER_MODULE_MAP: dict[str, str] = {
     "answer_text": "stagekit.parsers.answers",
     "ab_letter": "stagekit.parsers.answers",
     "ab_letter_required": "stagekit.parsers.answers",
@@ -16,7 +15,7 @@ PARSER_REGISTRY = LazyRegistry("parser", PARSER_MODULE_MAP)
 
 def register_parser(name: str):
     """Decorator that registers a parser class with type validation."""
-    def decorator(cls: Type[BaseResponseParser]):
+    def decorator(cls: type[BaseResponseParser]):
         if not issubclass(cls, BaseResponseParser):
             raise TypeError(
                 f"Parser '{cls.__name__}' must inherit from BaseResponseParser"

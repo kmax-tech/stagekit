@@ -41,8 +41,9 @@ from __future__ import annotations
 
 import inspect
 import threading
+from collections.abc import Generator
 from contextlib import contextmanager
-from typing import TYPE_CHECKING, Generator
+from typing import TYPE_CHECKING
 
 from stagekit.models.backends.backends_base import (
     FINISH_REASON_UNKNOWN,

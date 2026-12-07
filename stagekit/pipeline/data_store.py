@@ -1,5 +1,5 @@
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 
 @dataclass
@@ -19,7 +19,7 @@ class PipelineDataStore:
         - Values must be JSON-serializable (or convertible to string fallback).
     """
 
-    stages: Dict[str, Dict[str, List[Any]]] = field(default_factory=dict)
+    stages: dict[str, dict[str, list[Any]]] = field(default_factory=dict)
     _dirty: bool = field(default=False, repr=False)
 
     # ------------------------------------------------------------
@@ -32,7 +32,7 @@ class PipelineDataStore:
     # ------------------------------------------------------------
     # Public API
     # ------------------------------------------------------------
-    def add_output(self, stage_name: str, field: str, values: List[Any], *, expected_len: int | None = None):
+    def add_output(self, stage_name: str, field: str, values: list[Any], *, expected_len: int | None = None):
         self._ensure_stage(stage_name)
         if field in self.stages[stage_name]:
             raise ValueError(f"Pipeline output already exists: {stage_name}.{field}")
@@ -50,7 +50,7 @@ class PipelineDataStore:
             self._dirty = True
         self.stages.pop(stage_name, None)
 
-    def get(self, stage_name: str, field: str) -> Optional[List[Any]]:
+    def get(self, stage_name: str, field: str) -> list[Any] | None:
         """Retrieve a stored field output."""
         return self.stages.get(stage_name, {}).get(field)
 

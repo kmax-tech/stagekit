@@ -14,11 +14,19 @@ import pytest
 
 from stagekit.analysis import repro_hash as rh
 from stagekit.analysis.repro_hash import (
-    REPRO_HASH_VERSION, compute_repro_hash, repro_hash_from_dict, repro_hash_version,
+    REPRO_HASH_VERSION,
+    compute_repro_hash,
+    repro_hash_from_dict,
+    repro_hash_version,
 )
 from stagekit.config import classes
 from stagekit.config.classes import (
-    AppConfig, DataConfig, LLMConfig, MetaConfig, ModelConfig, PipelineConfig,
+    AppConfig,
+    DataConfig,
+    LLMConfig,
+    MetaConfig,
+    ModelConfig,
+    PipelineConfig,
     PipelineStageConfig,
 )
 from stagekit.run.manager import ReproducibilityTracker

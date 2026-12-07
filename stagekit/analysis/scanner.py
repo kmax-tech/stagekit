@@ -7,11 +7,11 @@ The RunIndex orchestrates these scanners and caches the results.
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 from pathlib import Path
-from typing import Callable, Optional
 
 from stagekit.analysis.repro_hash import repro_hash_from_dict
-from stagekit.analysis.run_record import RunRecord, PipelineFields
+from stagekit.analysis.run_record import PipelineFields, RunRecord
 from stagekit.utils.serialization import load_json_safe, load_yaml_safe
 
 logger = logging.getLogger(__name__)
@@ -25,7 +25,7 @@ logger = logging.getLogger(__name__)
 def _scan_root(
     root: Path,
     glob: str,
-    loader: Callable[[Path], Optional[RunRecord]],
+    loader: Callable[[Path], RunRecord | None],
     *,
     skip_names: frozenset[str] = frozenset(),
 ) -> list[RunRecord]:
@@ -56,7 +56,7 @@ def scan_pipeline_runs(
     root: Path,
     *,
     include_failed: bool = False,
-    pinned: Optional[dict[Path, tuple[str, ...]]] = None,
+    pinned: dict[Path, tuple[str, ...]] | None = None,
 ) -> list[RunRecord]:
     """Discover pipeline runs under *root*.
 
@@ -68,7 +68,7 @@ def scan_pipeline_runs(
     """
     pinned = pinned or {}
 
-    def loader(manifest_path: Path) -> Optional[RunRecord]:
+    def loader(manifest_path: Path) -> RunRecord | None:
         run_dir = manifest_path.parent
         return _load_pipeline_record(
             run_dir, include_failed=include_failed,
@@ -83,7 +83,7 @@ def _load_pipeline_record(
     *,
     include_failed: bool = False,
     pinned: tuple[str, ...] = (),
-) -> Optional[RunRecord]:
+) -> RunRecord | None:
     """Build a RunRecord from one pipeline run directory."""
     manifest = load_json_safe(run_dir / "run_manifest.json")
     if manifest is None:
@@ -98,8 +98,8 @@ def _load_pipeline_record(
 
     # --- model_usage.json (first stage with model info) ---
     model_name = ""
-    llm_task_name: Optional[str] = None
-    llm_template: Optional[str] = None
+    llm_task_name: str | None = None
+    llm_template: str | None = None
 
     usage = load_json_safe(run_dir / "model_usage.json")
     if usage:

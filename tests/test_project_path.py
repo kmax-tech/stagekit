@@ -11,7 +11,12 @@ import pytest
 
 from stagekit.analysis.repro_hash import compute_repro_hash
 from stagekit.config import paths
-from stagekit.config.classes import AppConfig, DataConfig, MetaConfig, PipelineStageConfig
+from stagekit.config.classes import (
+    AppConfig,
+    DataConfig,
+    MetaConfig,
+    PipelineStageConfig,
+)
 from stagekit.config.validation import _check_data_paths
 from stagekit.models.llm_model import GenericLLMModel
 from stagekit.run.utils import make_run_context

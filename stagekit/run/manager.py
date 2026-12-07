@@ -1,5 +1,6 @@
 # stagekit/run/manager.py
 from __future__ import annotations
+
 import logging
 import sys
 import threading
@@ -9,12 +10,17 @@ from pathlib import Path
 
 from stagekit.analysis.repro_hash import instrument_snapshot, repro_hash_from_dict
 from stagekit.config.classes import AppConfig
+from stagekit.pipeline.data_store import PipelineDataStore
 from stagekit.run.artifact_manager import STAGE_OUTPUTS_DIRNAME, ArtifactManager
 from stagekit.run.context import RunContext
 from stagekit.run.tracker import RunTracker
-from stagekit.pipeline.data_store import PipelineDataStore
 from stagekit.utils.parse_diagnostics import select_parse_diagnostics
-from stagekit.utils.serialization import save_json, save_jsonl, save_yaml, normalize_config
+from stagekit.utils.serialization import (
+    normalize_config,
+    save_json,
+    save_jsonl,
+    save_yaml,
+)
 
 logger = logging.getLogger(__name__)
 

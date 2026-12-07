@@ -10,9 +10,13 @@ import logging
 from dataclasses import asdict
 from datetime import datetime
 from pathlib import Path
-from typing import Optional
 
-from stagekit.analysis.run_record import RunRecord, FilterSpec, PipelineFields, FILTER_FIELD_MAP
+from stagekit.analysis.run_record import (
+    FILTER_FIELD_MAP,
+    FilterSpec,
+    PipelineFields,
+    RunRecord,
+)
 from stagekit.analysis.scanner import scan_pipeline_runs
 
 logger = logging.getLogger(__name__)
@@ -39,10 +43,10 @@ class RunIndex:
     def __init__(
         self,
         *,
-        pipeline_root: Optional[Path] = None,
-        catalog_path: Optional[Path] = None,
+        pipeline_root: Path | None = None,
+        catalog_path: Path | None = None,
         include_failed: bool = False,
-        pins_path: Optional[Path] = None,
+        pins_path: Path | None = None,
     ):
         import stagekit.config.paths as s
 
@@ -91,7 +95,7 @@ class RunIndex:
     # Filter
     # --------------------------------------------------
 
-    def filter(self, spec: Optional[FilterSpec] = None, **kwargs) -> list[RunRecord]:
+    def filter(self, spec: FilterSpec | None = None, **kwargs) -> list[RunRecord]:
         """Return records matching all filter criteria.
 
         Accepts either a ``FilterSpec`` object or keyword arguments
@@ -202,10 +206,10 @@ class RunIndex:
     def latest_run(
         self,
         experiment_name: str,
-        run_group: Optional[str] = None,
+        run_group: str | None = None,
         *,
-        status: Optional[str] = "success",
-    ) -> Optional[RunRecord]:
+        status: str | None = "success",
+    ) -> RunRecord | None:
         """Find the most recent pipeline run matching *experiment_name*.
 
         *status* defaults to ``"success"``; pass ``None`` to match any status

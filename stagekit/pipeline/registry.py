@@ -18,10 +18,9 @@ These are complementary, not duplicated.  Without the map, the registry
 wouldn't know where to find unloaded stages.  Without the decorator, the
 class wouldn't be registered even after import.
 """
-from typing import Callable
+from collections.abc import Callable
 
 from stagekit.utils.registry import LazyRegistry
-
 
 STAGE_MODULE_MAP: dict[str, str] = {
     "pairwise_choice": "stagekit.stages.pairwise",

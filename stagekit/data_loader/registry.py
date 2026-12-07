@@ -1,22 +1,21 @@
-from typing import Dict, Type
 from warnings import warn
 
 from stagekit.config.classes import DataConfig
 from stagekit.config.paths import project_path
-from stagekit.splits.manager import SplitManager
 from stagekit.data_loader.base import BaseDataLoader, Dataset
+from stagekit.splits.manager import SplitManager
 from stagekit.utils.registry import LazyRegistry
 
 #: The framework has no data loaders of its own; a topic adds its entries
 #: when loaded (stagekit/run/topics.py).
-LOADER_MODULE_MAP: Dict[str, str] = {}
+LOADER_MODULE_MAP: dict[str, str] = {}
 
 DATA_LOADER_REGISTRY = LazyRegistry("data loader", LOADER_MODULE_MAP)
 
 
 def register_dataset(name: str):
     """Decorator that registers a data loader class with type validation."""
-    def decorator(cls: Type[BaseDataLoader]):
+    def decorator(cls: type[BaseDataLoader]):
         if not issubclass(cls, BaseDataLoader):
             raise TypeError(
                 f"Data loader '{cls.__name__}' must inherit from BaseDataLoader"

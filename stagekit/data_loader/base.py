@@ -1,7 +1,9 @@
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
+from typing import ClassVar
+
 from stagekit.config.classes import DataConfig
-from typing import List, ClassVar, Optional, Tuple
+
 
 @dataclass
 class Dataset:
@@ -17,22 +19,22 @@ class Dataset:
     """
 
     # One dict per item, each with a string "id".
-    records: List[dict]
+    records: list[dict]
 
     # Dataset splits — integer indices into ``records``.
     # Persisted splits use string IDs (*_ids in SplitResult);
     # SplitManager.load() translates IDs → indices at load time.
-    train_idx: List[int] = field(default_factory=list)
-    dev_idx: List[int] = field(default_factory=list)
-    test_idx: List[int] = field(default_factory=list)
-    val_idx: List[int] = field(default_factory=list)
+    train_idx: list[int] = field(default_factory=list)
+    dev_idx: list[int] = field(default_factory=list)
+    test_idx: list[int] = field(default_factory=list)
+    val_idx: list[int] = field(default_factory=list)
 
     # Canonical dataset identifier for caching (set by loader)
-    cache_id: Optional[str] = None
+    cache_id: str | None = None
 
     # Keys of a record's ``labels`` tried in order for a stratification
     # label (set by loader from its ``stratify_keys``); empty: none.
-    stratify_keys: Tuple[str, ...] = ()
+    stratify_keys: tuple[str, ...] = ()
 
     def __post_init__(self):
         missing = [i for i, r in enumerate(self.records) if not isinstance(r.get("id"), str)]
@@ -40,13 +42,13 @@ class Dataset:
             raise ValueError(f"records without a string 'id' at positions {missing[:5]}")
 
     @property
-    def ids(self) -> List[str]:
+    def ids(self) -> list[str]:
         return [r["id"] for r in self.records]
 
     def __len__(self) -> int:
         return len(self.records)
 
-    def to_records(self, indices: List[int] | None = None) -> List[dict]:
+    def to_records(self, indices: list[int] | None = None) -> list[dict]:
         """Records for pipeline consumption (shallow copies; all, or *indices*)."""
         idxs = indices if indices is not None else range(len(self.records))
         return [dict(self.records[i]) for i in idxs]
@@ -69,10 +71,10 @@ class Dataset:
 
 
 class BaseDataLoader(ABC):
-    dataset_name: ClassVar[Optional[str]] = None
+    dataset_name: ClassVar[str | None] = None
     # The labels keys a stratified split may use, in priority order
     # (Dataset.stratify_keys); empty: the loader's data is not stratified.
-    stratify_keys: ClassVar[Tuple[str, ...]] = ()
+    stratify_keys: ClassVar[tuple[str, ...]] = ()
 
     @abstractmethod
     def load(self, cfg: DataConfig) -> Dataset:

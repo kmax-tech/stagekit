@@ -11,7 +11,7 @@ block word for word. A field is a plain name in either style.
 import hashlib
 import string
 from dataclasses import dataclass
-from typing import Any, Dict, List, Literal, get_args
+from typing import Any, Literal, get_args
 
 PlaceholderStyle = Literal["dollar", "format"]
 PLACEHOLDER_STYLES: tuple[str, ...] = get_args(PlaceholderStyle)
@@ -55,7 +55,7 @@ class PromptTemplate:
 
     name: str
     template_str: str
-    required_fields: List[str]
+    required_fields: list[str]
     placeholder_style: PlaceholderStyle = "dollar"
 
     @property
@@ -83,7 +83,7 @@ class PromptTemplate:
 
 class PromptRenderer:
     @staticmethod
-    def render(template: PromptTemplate, fields: Dict[str, Any]) -> str:
+    def render(template: PromptTemplate, fields: dict[str, Any]) -> str:
         """TEMPLATE with its placeholders filled from FIELDS, in its style.
 
         Raises:

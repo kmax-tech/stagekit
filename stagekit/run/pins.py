@@ -53,10 +53,14 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-
-import stagekit.config.paths as paths
+from stagekit.config import paths
 from stagekit.run.artifact_manager import ArtifactManager
-from stagekit.utils.serialization import compute_file_hash, load_json_safe, load_yaml, save_yaml
+from stagekit.utils.serialization import (
+    compute_file_hash,
+    load_json_safe,
+    load_yaml,
+    save_yaml,
+)
 
 logger = logging.getLogger(__name__)
 

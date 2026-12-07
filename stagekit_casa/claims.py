@@ -27,7 +27,7 @@ from stagekit.stages.base import (
     StageContext,
     StageResult,
 )
-from stagekit_casa.checks import count_reasons, skip_metrics, failure_of
+from stagekit_casa.checks import count_reasons, failure_of, skip_metrics
 from stagekit_casa.schemas import CASA_CLAIMS, CASA_SKIPPED
 
 logger = logging.getLogger(__name__)

@@ -1,7 +1,11 @@
 from pathlib import Path
-from typing import List
 
-from stagekit.prompts.base import PLACEHOLDER_STYLES, PlaceholderStyle, PromptTemplate, placeholders
+from stagekit.prompts.base import (
+    PLACEHOLDER_STYLES,
+    PlaceholderStyle,
+    PromptTemplate,
+    placeholders,
+)
 from stagekit.utils.registry import LazyRegistry
 
 #: The framework has no prompts of its own; a topic adds its entries
@@ -81,5 +85,5 @@ def get_prompt(name: str) -> PromptTemplate:
     return PROMPT_REGISTRY.get(name)
 
 
-def list_prompts() -> List[str]:
+def list_prompts() -> list[str]:
     return PROMPT_REGISTRY.available()

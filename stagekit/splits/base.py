@@ -1,4 +1,4 @@
-from typing import ClassVar, Optional, Protocol, runtime_checkable
+from typing import ClassVar, Protocol, runtime_checkable
 
 
 @runtime_checkable
@@ -9,7 +9,7 @@ class Stratifiable(Protocol):
 
 
 class SplitStrategy:
-    strategy_name: ClassVar[Optional[str]] = None
+    strategy_name: ClassVar[str | None] = None
 
     """Interface for split strategies."""
     def apply(self, dataset):

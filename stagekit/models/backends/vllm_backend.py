@@ -24,12 +24,14 @@ returning.
 """
 
 import logging
-from typing import Any, Optional
+from typing import Any
 
 import requests
 
 from stagekit.models.backends.backends_base import (
-    Answer, BackendContractError, LLMBackend,
+    Answer,
+    BackendContractError,
+    LLMBackend,
 )
 from stagekit.models.backends.factory import register_backend
 
@@ -68,10 +70,10 @@ class VllmBackend(LLMBackend):
         self,
         model_name: str,
         temperature: float = 1,
-        max_tokens: Optional[int] = None,
+        max_tokens: int | None = None,
         reasoning: bool = False,
-        endpoint: Optional[str] = None,
-        timeout: Optional[int] = None,
+        endpoint: str | None = None,
+        timeout: int | None = None,
     ):
         """Resolve the endpoint, verify it serves this model, and pin what answers.
 

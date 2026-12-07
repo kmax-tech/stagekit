@@ -39,7 +39,11 @@ from stagekit.pipeline.registry import register_stage
 from stagekit.stages.artifact_schemas import PREDICTION_BATCH
 from stagekit.stages.base import PipelineStage, StageContext, StageResult
 from stagekit.stages.canonical.schema import get_binary_label
-from stagekit_casa.checks import artifact_prefix_errors, count_reasons, require_nli_labels
+from stagekit_casa.checks import (
+    artifact_prefix_errors,
+    count_reasons,
+    require_nli_labels,
+)
 from stagekit_casa.schemas import CASA_SCORES, CASA_SKIPPED
 
 logger = logging.getLogger(__name__)

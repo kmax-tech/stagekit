@@ -3,10 +3,10 @@
 
 from stagekit.config.paths import project_path
 from stagekit.models.base import LLMBaseModel
+from stagekit.models.llm_cache import LLMCache
 from stagekit.models.registry import register_model
 from stagekit.parsers.registry import get_parser
 from stagekit.prompts.registry import get_prompt
-from stagekit.models.llm_cache import LLMCache
 
 
 @register_model("llm")

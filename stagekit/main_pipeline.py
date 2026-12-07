@@ -3,12 +3,12 @@ from pathlib import Path
 
 from stagekit.config.classes import AppConfig
 from stagekit.config.paths import load_project_env, project_path
-from stagekit.pipeline.executor import PipelineExecutor
-from stagekit.run.manager import RunManager
-from stagekit.run.context import RunContext
-from stagekit.run.utils import make_run_context, add_metadata, add_run_name
-from stagekit.data_loader.registry import load_dataset
 from stagekit.config.resolution import resolve_pipeline_stages
+from stagekit.data_loader.registry import load_dataset
+from stagekit.pipeline.executor import PipelineExecutor
+from stagekit.run.context import RunContext
+from stagekit.run.manager import RunManager
+from stagekit.run.utils import add_metadata, add_run_name, make_run_context
 from stagekit.utils.serialization import save_json
 
 logger = logging.getLogger(__name__)
@@ -182,7 +182,7 @@ def run_pipeline(cfg: AppConfig):
             raise ValueError("Data mode is 'file' but 'file_path' is not set.")
         else:
             logger.info("Loading file: %s", file_path)
-            from stagekit.utils.serialization import load_jsonl, load_json
+            from stagekit.utils.serialization import load_json, load_jsonl
 
             fp = project_path(file_path)
             if not fp.exists():
@@ -218,7 +218,7 @@ def run_pipeline(cfg: AppConfig):
 
     try:
         all_metrics = executor.run()
-    except BaseException as exc:  # noqa: BLE001 — re-raised below
+    except BaseException as exc:
         # Failures are runs too: without a status and manifest the scanner
         # cannot see this run at all (include_failed would be dead code),
         # and open MLflow/W&B runs would leak. BaseException so that a

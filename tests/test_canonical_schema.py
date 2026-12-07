@@ -3,12 +3,11 @@
 import pytest
 
 from stagekit.stages.canonical.schema import (
-    validate_canonical_record,
-    validate_canonical_batch,
-    get_binary_label,
     ALL_FIELDS,
+    get_binary_label,
+    validate_canonical_batch,
+    validate_canonical_record,
 )
-
 
 # ------------------------------------------------------------------
 # Valid records

@@ -1,6 +1,6 @@
 import uuid
 from dataclasses import asdict, dataclass, field
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 
 # --------------------------------------------------------
@@ -14,13 +14,13 @@ class DataConfig:
     data_loader: str = ""
     dataset_path: str = "default_dataset"
     data_name: str = "default_name"
-    label_info_path: Optional[str] = None
+    label_info_path: str | None = None
     split_id: str = "no_split"
     split_dir: str = "split"
 
     # Unified input config
     mode: str = "dataset"  # dataset | file | none
-    file_path: Optional[str] = None
+    file_path: str | None = None
 
 
 # --------------------------------------------------------
@@ -39,7 +39,7 @@ class ModelConfig:
     model_type: str = "llm"
     backend: str = ""          # a name in BACKEND_MODULE_MAP (models/backends/factory.py)
     model_name: str = ""
-    model_dir: Optional[str] = None
+    model_dir: str | None = None
     description: str = ""
     temperature: float = 1     # per-backend effect: see BACKEND_CAPABILITIES
     # Whether the SERVED MODEL accepts a temperature override (some hosted
@@ -52,7 +52,7 @@ class ModelConfig:
     # Token budget per answer; None means "no budget", which is what every
     # stored run used. A reasoning model needs enough for trace AND answer —
     # the trace burns the budget first.
-    max_tokens: Optional[int] = None
+    max_tokens: int | None = None
     # Whether this model emits a thinking trace. On an OpenAI-compatible
     # server this demands `vllm serve --reasoning-parser ...`; declaring it
     # is what lets the backend refuse an unconfigured server instead of
@@ -63,8 +63,8 @@ class ModelConfig:
     # default depends on the server version and it truncates a long prompt
     # from the front, silently). None for every stored run; they enter run
     # identity only where a backend declares them (BACKEND_CAPABILITIES).
-    stop: Optional[List[str]] = None
-    num_ctx: Optional[int] = None
+    stop: list[str] | None = None
+    num_ctx: int | None = None
 
 
 
@@ -74,8 +74,8 @@ class ModelConfig:
 @dataclass
 class LLMConfig:
     task_name: str = ""
-    template: Optional[str] = None
-    parser: Optional[str] = None
+    template: str | None = None
+    parser: str | None = None
 
 # --------------------------------------------------------
 # Tracking Configuration
@@ -85,11 +85,11 @@ class TrackingConfig:
     enable_mlflow: bool = False
     enable_wandb: bool = False
 
-    mlflow_tracking_uri: Optional[str] = None
+    mlflow_tracking_uri: str | None = None
     mlflow_experiment: str = ""
 
     wandb_project: str = ""
-    wandb_entity: Optional[str] = None
+    wandb_entity: str | None = None
     wandb_mode: str = "offline"  # online | offline | disabled
 
 
@@ -123,7 +123,7 @@ class PipelineStageConfig:
 @dataclass
 class PipelineConfig:
     name: str = ""
-    stages: List[PipelineStageConfig] = field(default_factory=list)
+    stages: list[PipelineStageConfig] = field(default_factory=list)
 
     # Parametric axes — used via OmegaConf interpolations
     # (${pipeline.mode}, ${pipeline.variant},
@@ -144,9 +144,9 @@ class PipelineConfig:
     #   "global": artifacts are mode-independent, loaded once
     # Stages reference a view via config_override.feature_view;
     # the resolver in fallacy-detection, src/stages/classify/feature_utils.py, expands it.
-    feature_sources: Dict[str, List[str]] = field(default_factory=dict)
-    feature_source_scopes: Dict[str, str] = field(default_factory=dict)
-    feature_views: Dict[str, List[str]] = field(default_factory=dict)
+    feature_sources: dict[str, list[str]] = field(default_factory=dict)
+    feature_source_scopes: dict[str, str] = field(default_factory=dict)
+    feature_views: dict[str, list[str]] = field(default_factory=dict)
 
     # Explicit preloaded DAG nodes — stages that don't execute but whose
     # artifacts are pre-loaded from disk.  Each key is a stage name that
@@ -157,14 +157,14 @@ class PipelineConfig:
     #   preload_stages:
     #     counterfactual_generate:
     #       - counterfactual_generate.story_pairs
-    preload_stages: Dict[str, List[str]] = field(default_factory=dict)
+    preload_stages: dict[str, list[str]] = field(default_factory=dict)
 
     # Multi-mode feature stacking: load features from multiple
     # skepticism modes and concatenate into one feature vector.
     # When non-empty, classifier stages load artifacts from each
     # listed mode directory instead of using single-mode preloads.
     # Feature names are namespaced as {mode}_{feature_name}.
-    source_modes: List[str] = field(default_factory=list)
+    source_modes: list[str] = field(default_factory=list)
 
     # Pre-load artifacts from pinned runs instead of computing them.
     # Maps artifact keys (e.g. "counterfactual_extract.nli_features")
@@ -172,7 +172,7 @@ class PipelineConfig:
     # run, the key is read from it (stagekit/run/pins.py). File paths are
     # not accepted. Every key declared in preload_stages.provides must
     # appear here.
-    preload_artifacts: Dict[str, str] = field(default_factory=dict)
+    preload_artifacts: dict[str, str] = field(default_factory=dict)
 
     # Artifacts THIS run derives from a preloaded one, with a named
     # transform (stagekit/stages/derived_artifacts.py):
@@ -182,12 +182,12 @@ class PipelineConfig:
     #       derive: cf_likelihoods_from_probabilities
     # Materialised after preloading and per pinned mode when stacking;
     # the derivation is this run's work, so pins stay pure pointers.
-    derived_artifacts: Dict[str, Dict[str, str]] = field(default_factory=dict)
+    derived_artifacts: dict[str, dict[str, str]] = field(default_factory=dict)
 
     # Hard expectations on the pins loaded from.  If set, the executor
     # checks every pin against these and raises on mismatch: run_id,
     # repro_hash (scalars) and artifact_hashes ({artifact_key: sha256}).
-    preload_expect: Dict[str, Any] = field(default_factory=dict)
+    preload_expect: dict[str, Any] = field(default_factory=dict)
 
 
 # --------------------------------------------------------
@@ -218,7 +218,7 @@ class MetaConfig:
     # Replay only: items the replayed run itself lists as failed (its
     # llm_stats failed_items). Their misses count as failed items instead
     # of stopping the run. Passed by the caller, never written in stagekit.
-    replay_failed_items: List[str] = field(default_factory=list)
+    replay_failed_items: list[str] = field(default_factory=list)
     # The labkit run this pipeline runs inside, if any; written to
     # pipeline_summary.json so the two records name each other.
     labkit_run_id: str = ""
@@ -238,7 +238,7 @@ class MetaConfig:
     store_parse_diagnostics: bool = True
     store_only_failed_parses: bool = True
     enable_pipeline_outputs: bool = True
-    max_parse_diagnostics_per_stage: Optional[int] = None
+    max_parse_diagnostics_per_stage: int | None = None
 
 # --------------------------------------------------------
 # Fusion Configuration
@@ -252,13 +252,13 @@ class AppConfig:
 
     # Topic modules whose registrations this run needs (stagekit/run/topics.py);
     # code to load, not identity — the repro hash leaves them out.
-    topics: List[str] = field(default_factory=list)
+    topics: list[str] = field(default_factory=list)
 
     output_dir: str = "output"
 
     random_state: int = 42
-    model: Optional[ModelConfig] = field(default_factory=ModelConfig)
-    llm_task: Optional[LLMConfig] = None
+    model: ModelConfig | None = field(default_factory=ModelConfig)
+    llm_task: LLMConfig | None = None
     data: DataConfig = field(default_factory=DataConfig)
 
     pipeline: PipelineConfig = field(default_factory=PipelineConfig)

@@ -1,12 +1,13 @@
 import functools
-from datetime import datetime
 import uuid
-from stagekit.config.classes import AppConfig
-import stagekit.config.paths as s
+from datetime import datetime
 from pathlib import Path
+
+import stagekit.config.paths as s
+from stagekit.config.classes import AppConfig
+from stagekit.config.validation import validate_runtime_config
 from stagekit.run.context import RunContext
 from stagekit.run.topics import load_topics
-from stagekit.config.validation import validate_runtime_config
 
 
 def _compose_root(overrides: list[str], config_dir: Path | None):
@@ -24,6 +25,7 @@ def _compose_root(overrides: list[str], config_dir: Path | None):
         FileNotFoundError: If the primary directory holds no ``config.yaml``.
     """
     from hydra import compose, initialize_config_dir
+
     import stagekit.config.schema  # noqa: F401 — registers the schema config.yaml names
 
     if config_dir is None:

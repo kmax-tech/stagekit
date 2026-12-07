@@ -7,9 +7,7 @@ from pathlib import Path
 
 import pytest
 
-
 from stagekit.models.llm_cache import CacheCorruptionError, LLMCache
-
 
 # ------------------------------------------------------------------
 # Helpers
@@ -576,8 +574,8 @@ class TestTemperatureKeyedOnlyWhenConsumed:
 
     def _key_for(self, cache, backend, temperature):
         """Build the key exactly as LLMBaseModel._build_cache_key does."""
-        from stagekit.models.base import LLMBaseModel
         from stagekit.config.classes import ModelConfig
+        from stagekit.models.base import LLMBaseModel
 
         model = object.__new__(LLMBaseModel)
         model.cache = cache

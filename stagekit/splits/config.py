@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 from pathlib import Path
-from typing import NotRequired, Optional, TypedDict
+from typing import NotRequired, TypedDict
 
 from stagekit.utils.serialization import load_json
 
@@ -9,7 +9,7 @@ from stagekit.utils.serialization import load_json
 class SplitConfig:
     strategy: str
     test_size: float
-    dev_size: Optional[float] = None
+    dev_size: float | None = None
     seed: int = 42
 
 

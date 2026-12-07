@@ -10,9 +10,10 @@ They live here so the retry-loop, call-path, batch and stats tests describe
 one system instead of four slightly different ones.
 """
 
+from collections.abc import Generator
 from contextlib import contextmanager
 from threading import Lock
-from typing import Any, Generator, Optional
+from typing import Any
 
 import stagekit.models.base as base_module
 from stagekit.config.classes import MetaConfig, ModelConfig
@@ -47,8 +48,8 @@ class FakeParser:
 
     def __init__(
         self,
-        script: Optional[list[Any]] = None,
-        cache_id: Optional[str] = None,
+        script: list[Any] | None = None,
+        cache_id: str | None = None,
     ) -> None:
         self.script = list(script or [])
         self.calls = 0
@@ -67,11 +68,11 @@ class FakeParser:
     def parse_with_logging(
         self,
         raw: str,
-        fields: Optional[dict] = None,
-        entry_meta: Optional[dict] = None,
-        template_str: Optional[str] = None,
+        fields: dict | None = None,
+        entry_meta: dict | None = None,
+        template_str: str | None = None,
         already_repaired: bool = False,
-    ) -> Optional[dict]:
+    ) -> dict | None:
         """Return the parsed result per the script.
 
         Raises:
@@ -107,10 +108,10 @@ class FakeBackend:
 
     def __init__(
         self,
-        answer: Optional[Answer] = None,
-        error: Optional[Exception] = None,
-        script: Optional[list[Any]] = None,
-        max_safe_workers: Optional[int] = 1,
+        answer: Answer | None = None,
+        error: Exception | None = None,
+        script: list[Any] | None = None,
+        max_safe_workers: int | None = 1,
         name: str = "fake",
     ) -> None:
         self.answer = answer if answer is not None else Answer(raw="fine")
@@ -180,10 +181,10 @@ class HarnessModel(LLMBaseModel):
 
     def __init__(
         self,
-        model_cfg_: Optional[ModelConfig] = None,
+        model_cfg_: ModelConfig | None = None,
         meta_cfg_: Any = KEEP_DEFAULT,
         *,
-        backend: Optional[FakeBackend] = None,
+        backend: FakeBackend | None = None,
         parser: Any = KEEP_DEFAULT,
         template: Any = None,
         cache_dir: Any = None,

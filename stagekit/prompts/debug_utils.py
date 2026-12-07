@@ -1,8 +1,8 @@
 import logging
 from pathlib import Path
 
-from stagekit.prompts.registry import get_prompt
 from stagekit.prompts.base import PromptRenderer, PromptTemplate
+from stagekit.prompts.registry import get_prompt
 
 logger = logging.getLogger(__name__)
 

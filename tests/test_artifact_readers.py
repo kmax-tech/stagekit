@@ -2,7 +2,13 @@
 
 import pytest
 
-from stagekit.stages.artifact_readers import Consensus, Judgement, PerRecord, Scores, ScoresCV
+from stagekit.stages.artifact_readers import (
+    Consensus,
+    Judgement,
+    PerRecord,
+    Scores,
+    ScoresCV,
+)
 from stagekit.stages.artifact_schemas import ArtifactSchemaError
 
 

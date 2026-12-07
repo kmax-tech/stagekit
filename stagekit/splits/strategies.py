@@ -1,6 +1,6 @@
-from stagekit.splits.registry import register_split_strategy
 from stagekit.splits.base import SplitStrategy, Stratifiable
 from stagekit.splits.config import SplitResult
+from stagekit.splits.registry import register_split_strategy
 
 
 def _resolve_stratify(dataset) -> list | None:

@@ -39,8 +39,9 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+from collections.abc import Callable
 from dataclasses import MISSING, asdict, fields
-from typing import Any, Callable
+from typing import Any
 
 #: Version of the formula new hashes are made with (see the module
 #: docstring); 1 = unprefixed.
@@ -93,7 +94,8 @@ def _model_canon(model: dict) -> dict:
         The subset of *model* that can affect this run's output.
     """
     from stagekit.models.backends.factory import (
-        BACKEND_CONDITIONAL_FIELDS, counts_toward_identity,
+        BACKEND_CONDITIONAL_FIELDS,
+        counts_toward_identity,
     )
 
     backend = model.get("backend")
@@ -322,8 +324,13 @@ def _build_canonical_v3(cfg_dict: dict) -> dict:
     third is its default.
     """
     from stagekit.config.classes import (
-        AppConfig, DataConfig, LLMConfig, MetaConfig, ModelConfig,
-        PipelineConfig, PipelineStageConfig,
+        AppConfig,
+        DataConfig,
+        LLMConfig,
+        MetaConfig,
+        ModelConfig,
+        PipelineConfig,
+        PipelineStageConfig,
     )
 
     canon: dict = {

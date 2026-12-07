@@ -23,11 +23,11 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from stagekit.stages.artifact_schemas import (
-    ArtifactSchemaError,
     CONSENSUS,
     JUDGEMENT,
     PREDICTION_SCORES,
     PREDICTION_SCORES_CV,
+    ArtifactSchemaError,
     validate_artifact,
 )
 
@@ -65,7 +65,7 @@ class Scores:
     per_record: tuple[PerRecord, ...]
 
     @classmethod
-    def from_artifact(cls, value: dict, *, source: str = "") -> "Scores":
+    def from_artifact(cls, value: dict, *, source: str = "") -> Scores:
         v = _validated(value, PREDICTION_SCORES, reader="Scores", source=source)
         return cls(
             accuracy=float(v["accuracy"]),
@@ -100,7 +100,7 @@ class ScoresCV:
     per_fold: tuple[dict, ...]  # fold dicts incl. their own per_record
 
     @classmethod
-    def from_artifact(cls, value: dict, *, source: str = "") -> "ScoresCV":
+    def from_artifact(cls, value: dict, *, source: str = "") -> ScoresCV:
         v = _validated(value, PREDICTION_SCORES_CV, reader="ScoresCV", source=source)
 
         def ms(name: str) -> MeanStd:
@@ -134,7 +134,7 @@ class Judgement:
         return float(self.scores["overall"])
 
     @classmethod
-    def from_artifact(cls, value: dict, *, source: str = "") -> "Judgement":
+    def from_artifact(cls, value: dict, *, source: str = "") -> Judgement:
         v = _validated(value, JUDGEMENT, reader="Judgement", source=source)
         return cls(
             judged_prompt=v["judged_prompt"],
@@ -158,7 +158,7 @@ class Consensus:
     shared_suggested_rules: tuple[str, ...]
 
     @classmethod
-    def from_artifact(cls, value: dict, *, source: str = "") -> "Consensus":
+    def from_artifact(cls, value: dict, *, source: str = "") -> Consensus:
         v = _validated(value, CONSENSUS, reader="Consensus", source=source)
         return cls(
             judges=tuple(v["judges"]),

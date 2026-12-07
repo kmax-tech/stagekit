@@ -1,7 +1,7 @@
 # stagekit/utils/parse_diagnostics.py
 
 from dataclasses import dataclass, field
-from typing import Any, List, Optional
+from typing import Any
 
 from stagekit.config.classes import MetaConfig
 
@@ -10,13 +10,13 @@ from stagekit.config.classes import MetaConfig
 class ParseDiagnostics:
     parser_id: str
     backend: str
-    item_id: Optional[str]
+    item_id: str | None
     attempt: int
     prompt_version: str
 
     raw_response: str
-    parsed_output: Optional[Any]
-    error: Optional[str] = None
+    parsed_output: Any | None
+    error: str | None = None
 
     #: The reasoning trace, kept apart from raw_response. Empty for models
     #: that do not think, and for every cache hit (see LLMBaseModel).
@@ -29,21 +29,21 @@ class ParseDiagnostics:
     #: The text the parser read: the repaired answer, or the stripped
     #: raw_response when the repair was off (stagekit.parsers.repair). None
     #: when the repair raised or refused the answer.
-    parsed_text: Optional[str] = None
+    parsed_text: str | None = None
     #: Whether parsed_text differs from raw_response by the rule of
     #: stagekit.parsers.repair.describe_repair (after stripping whitespace).
     repaired: bool = False
     #: Which changes the repair made (stagekit.parsers.repair.REPAIR_KINDS);
     #: for an answer refused with the repair off, the changes it would have
     #: made (repaired is then False, parsed_text None, error says refused).
-    repair_kinds: List[str] = field(default_factory=list)
+    repair_kinds: list[str] = field(default_factory=list)
     #: Whether the repair was on (meta.repair_answers).
     repair_enabled: bool = True
 
 
 def select_parse_diagnostics(
-    diagnostics: List[ParseDiagnostics], meta: MetaConfig,
-) -> List[ParseDiagnostics]:
+    diagnostics: list[ParseDiagnostics], meta: MetaConfig,
+) -> list[ParseDiagnostics]:
     """The diagnostics a stage writes, in their order.
 
     Every repaired answer is kept, whatever the switches say: its raw
@@ -52,7 +52,7 @@ def select_parse_diagnostics(
     failed parses under ``store_only_failed_parses``, at most
     ``max_parse_diagnostics_per_stage`` of them.
     """
-    others: List[ParseDiagnostics] = []
+    others: list[ParseDiagnostics] = []
     if meta.store_parse_diagnostics:
         others = [
             d for d in diagnostics

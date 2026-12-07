@@ -8,7 +8,10 @@ import yaml
 
 from stagekit.analysis import repro_hash as rh
 from stagekit.analysis.repro_hash import (
-    REPRO_HASH_VERSION, compute_repro_hash, repro_hash_from_dict, repro_hash_version,
+    REPRO_HASH_VERSION,
+    compute_repro_hash,
+    repro_hash_from_dict,
+    repro_hash_version,
 )
 from stagekit.analysis.run_index import RunIndex
 from stagekit.analysis.run_record import PipelineFields
@@ -33,7 +36,7 @@ def test_anything_else_is_refused(bad):
 
 def test_the_run_index_counts_runs_per_version(tmp_path):
     index = RunIndex(pipeline_root=tmp_path, catalog_path=tmp_path / "c.json", pins_path=tmp_path / "p.yaml")
-    run = lambda h, status="success": SimpleNamespace(  # noqa: E731
+    run = lambda h, status="success": SimpleNamespace(
         run_type="pipeline", status=status, pipeline=SimpleNamespace(repro_hash=h))
     index._records = [run("a" * 64), run("a" * 64), run(f"v{REPRO_HASH_VERSION}-" + "b" * 64),
                       run("c" * 64, status="failed"), run("")]
@@ -98,7 +101,7 @@ def test_the_catalog_is_rescanned_under_another_formula(tmp_path, monkeypatch):
 
 def test_the_index_counts_from_records(tmp_path):
     index = _index(tmp_path)
-    run = lambda h, recomputed="": SimpleNamespace(  # noqa: E731
+    run = lambda h, recomputed="": SimpleNamespace(
         run_type="pipeline", status="success",
         pipeline=PipelineFields(repro_hash=h, recomputed_repro_hash=recomputed))
     index._records = [run("a" * 64), run("a" * 64, f"v3-{'d' * 64}"),

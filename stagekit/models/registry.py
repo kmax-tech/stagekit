@@ -1,9 +1,9 @@
-from typing import Dict, Type, TypeVar
+from typing import TypeVar
 
 from stagekit.models.base import BaseModel
 from stagekit.utils.registry import LazyRegistry
 
-MODEL_MODULE_MAP: Dict[str, str] = {
+MODEL_MODULE_MAP: dict[str, str] = {
     "llm": "stagekit.models.llm_model",
 }
 
@@ -18,7 +18,7 @@ def register_model(name: str):
     Preserves the decorated class's type (TypeVar), so subclasses keep
     their own attributes for type checkers.
     """
-    def decorator(cls: Type[_M]) -> Type[_M]:
+    def decorator(cls: type[_M]) -> type[_M]:
         if not issubclass(cls, BaseModel):
             raise TypeError(
                 f"Model '{cls.__name__}' must inherit from BaseModel"
@@ -32,7 +32,7 @@ def register_model(name: str):
 # Public helpers
 # ------------------------------------------------------------------
 
-def get_model_class(name: str) -> Type[BaseModel]:
+def get_model_class(name: str) -> type[BaseModel]:
     return MODEL_REGISTRY.get(name)
 
 

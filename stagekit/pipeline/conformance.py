@@ -16,7 +16,8 @@ run finds out.
 
 from __future__ import annotations
 
-from typing import Any, Iterable
+from collections.abc import Iterable
+from typing import Any
 
 from stagekit.config.classes import DataConfig
 from stagekit.data_loader.base import BaseDataLoader, Dataset

@@ -1,5 +1,6 @@
+from collections.abc import Sequence
 from itertools import product
-from typing import Sequence
+
 from omegaconf import DictConfig, ListConfig
 
 from stagekit.utils.registry import LazyRegistry

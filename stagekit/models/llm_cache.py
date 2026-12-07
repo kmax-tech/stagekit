@@ -6,9 +6,10 @@ import json
 import logging
 import os
 import threading
+from collections.abc import Generator
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Any, Dict, Generator, Optional
+from typing import Any
 
 from stagekit.utils.serialization import save_json
 
@@ -110,7 +111,7 @@ class LLMCache:
     # --------------------------------------------------
     # Singleton factory: one instance per cache_dir
     # --------------------------------------------------
-    _instances: Dict[str, "LLMCache"] = {}
+    _instances: dict[str, "LLMCache"] = {}
     _instances_guard = threading.Lock()
 
     _FACTORY_SENTINEL = object()
@@ -137,7 +138,7 @@ class LLMCache:
                 "to ensure shared locks across consumers."
             )
         self.cache_dir = cache_dir
-        self._locks: Dict[str, threading.Lock] = {}
+        self._locks: dict[str, threading.Lock] = {}
         self._locks_guard = threading.Lock()
 
     def _lock_for(self, path: str) -> threading.Lock:
@@ -156,10 +157,10 @@ class LLMCache:
         backend: str,
         prompt: str,
         model: str,
-        temperature: Optional[float],
+        temperature: float | None,
         parser_id: str,
         prompt_version: str | int = "v1",
-        backend_params: Optional[Dict[str, Any]] = None,
+        backend_params: dict[str, Any] | None = None,
     ) -> str:
         """Compute the cache key for one prompt.
 
@@ -326,7 +327,7 @@ class LLMCache:
         model_id: str,
         parser_id: str,
         prompt_version: str | int,
-    ) -> Optional[Any]:
+    ) -> Any | None:
         """Return the answer stored under *slot*, or None.
 
         The lookup is an exact dict match on ``str(slot)`` — slot ``"1"``
@@ -352,7 +353,7 @@ class LLMCache:
         model_id: str,
         parser_id: str,
         prompt_version: str | int,
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """Return all slots of an entry, keyed by slot string.
 
         Keys stay strings: sampled slots (``"1:v1"``) have no integer
@@ -378,7 +379,7 @@ class LLMCache:
         model_id: str,
         parser_id: str,
         prompt_version: str | int,
-    ) -> Optional[dict]:
+    ) -> dict | None:
         """Return full entry with prompt text resolved. For debugging/auditing.
 
         The one read path that tolerates a corrupt shard (warns, returns
@@ -433,9 +434,9 @@ class LLMCache:
         parser_id: str,
         prompt_version: str | int,
         value: Any,
-        raw: Optional[str] = None,
-        thinking: Optional[str] = None,
-        meta: Optional[Dict[str, Any]] = None,
+        raw: str | None = None,
+        thinking: str | None = None,
+        meta: dict[str, Any] | None = None,
     ) -> tuple[Any, bool]:
         """Atomic read-or-write for a single cache slot.
 

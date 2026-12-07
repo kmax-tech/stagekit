@@ -4,16 +4,16 @@ from collections import defaultdict, deque
 from typing import Any
 
 from stagekit.config.classes import AppConfig
-from stagekit.models.registry import load_model
-from stagekit.models.base import LLMBaseModel
-from stagekit.pipeline.data_store import PipelineDataStore
-from stagekit.pipeline.registry import get_stage_fn
-from stagekit.stages.base import PipelineStage, StageContext, StageResult
 from stagekit.config.validation import (
     check_stage_dependencies,
     check_unique_stage_names,
     resolve_stage_type,
 )
+from stagekit.models.base import LLMBaseModel
+from stagekit.models.registry import load_model
+from stagekit.pipeline.data_store import PipelineDataStore
+from stagekit.pipeline.registry import get_stage_fn
+from stagekit.stages.base import PipelineStage, StageContext, StageResult
 
 logger = logging.getLogger(__name__)
 
@@ -334,8 +334,8 @@ class PipelineExecutor:
 
     def _validate_prompt_parser_declarations(self):
         """Check that every template and parser a stage declares or its config names resolves in its registry."""
-        from stagekit.prompts.registry import PROMPT_REGISTRY
         from stagekit.parsers.registry import PARSER_REGISTRY
+        from stagekit.prompts.registry import PROMPT_REGISTRY
 
         for stage_name in self.topological_order:
             stage_cfg = self.stage_map[stage_name]

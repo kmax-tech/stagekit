@@ -19,11 +19,11 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from stagekit.config.classes import AppConfig, PipelineStageConfig
+from stagekit.config.resolution import resolve_pipeline_stages
+from stagekit.config.validation import resolve_stage_type
 from stagekit.pipeline.executor import PipelineExecutor
 from stagekit.pipeline.registry import get_stage_fn
 from stagekit.stages.artifact_schemas import ArtifactSchemaError
-from stagekit.config.resolution import resolve_pipeline_stages
-from stagekit.config.validation import resolve_stage_type
 
 logger = logging.getLogger(__name__)
 

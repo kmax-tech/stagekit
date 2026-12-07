@@ -7,21 +7,26 @@ from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field
 from threading import Lock
-from typing import Any, ClassVar, Dict, Optional
+from typing import Any, ClassVar
 
 from tqdm import tqdm
 
 from stagekit.config.classes import ModelConfig
-from stagekit.models.backends.backends_base import FINISH_REASON_UNKNOWN, BackendContractError
-from stagekit.models.llm_cache import CacheCorruptionError, CacheMiss
-from stagekit.models.backends.factory import (
-    BACKEND_CONDITIONAL_FIELDS, BACKEND_REGISTRY, backend_consumes, counts_toward_identity,
+from stagekit.models.backends.backends_base import (
+    FINISH_REASON_UNKNOWN,
+    BackendContractError,
 )
-from stagekit.models.backends.factory import build_backend
+from stagekit.models.backends.factory import (
+    BACKEND_CONDITIONAL_FIELDS,
+    BACKEND_REGISTRY,
+    backend_consumes,
+    build_backend,
+    counts_toward_identity,
+)
+from stagekit.models.llm_cache import CacheCorruptionError, CacheMiss, LLMCache
 from stagekit.parsers.base import BaseResponseParser, ParserContractError
 from stagekit.parsers.repair import AnswerRefusedError, AnswerRepair
-from stagekit.prompts.base import PromptTemplate, PromptRenderer
-from stagekit.models.llm_cache import LLMCache
+from stagekit.prompts.base import PromptRenderer, PromptTemplate
 from stagekit.utils.parse_diagnostics import ParseDiagnostics
 
 logger = logging.getLogger(__name__)
@@ -45,7 +50,7 @@ _CACHE_KEY_LEGACY_FIELDS = frozenset({"temperature"})
 # ============================================================
 class BaseModel(ABC):
 
-    model_type: ClassVar[Optional[str]] = None
+    model_type: ClassVar[str | None] = None
 
     def __init__(self, model_cfg, llm_task_cfg=None, meta_cfg=None):
         self.model_cfg = model_cfg
@@ -81,16 +86,16 @@ class LLMRunStats:
     # Parsed answers whose text the repair changed (stagekit.parsers.repair);
     # they are also in parse_success. A count, not an exclusion.
     parse_repaired: int = 0
-    parse_diagnostics: Dict[str, list] = field(
+    parse_diagnostics: dict[str, list] = field(
         default_factory=lambda: defaultdict(list)
     )
-    per_parser: Dict[str, Dict[str, int]] = field(
+    per_parser: dict[str, dict[str, int]] = field(
         default_factory=lambda: defaultdict(lambda: defaultdict(int))
     )
 
-    errors: Dict[str, int] = field(default_factory=lambda: defaultdict(int))
-    failed_items: Dict[str, list] = field(default_factory=lambda: defaultdict(list))
-    retry_exhausted_items: Dict[str, list] = field(
+    errors: dict[str, int] = field(default_factory=lambda: defaultdict(int))
+    failed_items: dict[str, list] = field(default_factory=lambda: defaultdict(list))
+    retry_exhausted_items: dict[str, list] = field(
         default_factory=lambda: defaultdict(list)
     )
 
@@ -100,7 +105,7 @@ class LLMRunStats:
     # --------------------------------------------------
     # Public summary API
     # --------------------------------------------------
-    def summary(self) -> Dict[str, Any]:
+    def summary(self) -> dict[str, Any]:
         with self._lock:
             return {
                 "total_calls": self.total_calls,
@@ -187,15 +192,15 @@ class LLMRunStats:
 # ============================================================
 @dataclass
 class LLMCallResult:
-    value: Optional[Any] = None
+    value: Any | None = None
     # "cache" | "llm" | "replay" — the last: a miss in a replay for an item
     # the replayed run lists as failed; nothing was read, nothing called.
     source: str = "llm"
     success: bool = False
     attempts: int = 0
-    error: Optional[str] = None
-    error_type: Optional[str] = None
-    raw_response: Optional[str] = None
+    error: str | None = None
+    error_type: str | None = None
+    raw_response: str | None = None
     # Why the model stopped on the attempt that gave raw_response, as the
     # backend reported it ("length": cut off); "unknown" when it reports
     # none, on a cache hit, and when no answer came back.
@@ -206,17 +211,17 @@ class LLMCallResult:
     # refused the answer (meta.repair_answers off; error names why). A
     # record, not a verdict: whether a repaired answer enters a number is
     # the experiment's evaluation rule; stagekit counts it like any other.
-    repair: Optional[AnswerRepair] = None
+    repair: AnswerRepair | None = None
 
     @staticmethod
-    def summarize(results: list["LLMCallResult"]) -> Dict[str, Any]:
+    def summarize(results: list["LLMCallResult"]) -> dict[str, Any]:
         """Aggregate stats from a batch of LLM call results."""
         total = len(results)
         successes = sum(1 for r in results if r.success)
         failures = total - successes
         cache_hits = sum(1 for r in results if r.source == "cache")
 
-        error_counts: Dict[str, int] = defaultdict(int)
+        error_counts: dict[str, int] = defaultdict(int)
         for r in results:
             if not r.success and r.error_type:
                 error_counts[r.error_type] += 1
@@ -236,19 +241,19 @@ class LLMCallResult:
 @dataclass
 class _LLMCallContext:
     prompt: str
-    parser_fields: Dict[str, Any]
+    parser_fields: dict[str, Any]
     max_retries: int
     prompt_version: str
-    item_id: Optional[str]
-    template_str: Optional[str]
-    run_metadata: Optional[Dict[str, Any]]
+    item_id: str | None
+    template_str: str | None
+    run_metadata: dict[str, Any] | None
     parser_id: str
     backend_name: str
     requested_nbr: int
-    cache_key: Optional[str] = None
-    cache_dataset_id: Optional[str] = None
-    parser: Optional[BaseResponseParser] = None  # Explicit parser override (stateless API)
-    sample_slot: Optional[str] = None  # Per-task sampling slot (multi-draw at T>0)
+    cache_key: str | None = None
+    cache_dataset_id: str | None = None
+    parser: BaseResponseParser | None = None  # Explicit parser override (stateless API)
+    sample_slot: str | None = None  # Per-task sampling slot (multi-draw at T>0)
 
     @property
     def cache_slot(self) -> str:
@@ -269,13 +274,13 @@ class _LLMCallContext:
 @dataclass(slots=True)
 class _AttemptResult:
     """Result of a single LLM attempt (used between _single_attempt and _execute_llm_call)."""
-    parsed: Optional[Any] = None
+    parsed: Any | None = None
     raw: str = ""
-    error: Optional[str] = None
-    error_type: Optional[str] = None
+    error: str | None = None
+    error_type: str | None = None
     source: str = "llm"  # "llm" or "cache" (when race lost)
     finish_reason: str = FINISH_REASON_UNKNOWN
-    repair: Optional[AnswerRepair] = None
+    repair: AnswerRepair | None = None
 
     @property
     def success(self) -> bool:
@@ -332,9 +337,9 @@ class _ReplayBackend:
 class LLMBaseModel(BaseModel, ABC):
 
     model_cfg: ModelConfig
-    parser: Optional[BaseResponseParser]
-    template: Optional[PromptTemplate]
-    cache: Optional[LLMCache]
+    parser: BaseResponseParser | None
+    template: PromptTemplate | None
+    cache: LLMCache | None
 
     def __init__(self, model_cfg: ModelConfig, llm_task_cfg=None, meta_cfg=None):
         super().__init__(model_cfg, llm_task_cfg, meta_cfg)
@@ -356,15 +361,15 @@ class LLMBaseModel(BaseModel, ABC):
         self,
         *,
         prompt: str,
-        parser_fields: Dict[str, Any],
+        parser_fields: dict[str, Any],
         max_retries: int,
         prompt_version: str,
-        dataset_id: Optional[str] = None,
-        run_metadata: Optional[Dict[str, Any]] = None,
-        item_id: Optional[str] = None,
-        template_str: Optional[str] = None,
+        dataset_id: str | None = None,
+        run_metadata: dict[str, Any] | None = None,
+        item_id: str | None = None,
+        template_str: str | None = None,
         parser=None,
-        sample_slot: Optional[str] = None,
+        sample_slot: str | None = None,
     ):
         # Use explicitly provided parser, fall back to self.parser
         effective_parser = parser or self.parser
@@ -477,8 +482,8 @@ class LLMBaseModel(BaseModel, ABC):
         prompt: str,
         parser_id: str,
         prompt_version: str,
-        dataset_id: Optional[str],
-    ) -> tuple[Optional[str], Optional[str]]:
+        dataset_id: str | None,
+    ) -> tuple[str | None, str | None]:
         """Compute cache key and dataset_id. Returns (None, None) when cache is disabled."""
         if self.cache is None:
             return None, None
@@ -508,7 +513,7 @@ class LLMBaseModel(BaseModel, ABC):
         )
         return cache_key, dataset_id
 
-    def _backend_params(self, backend_name: str) -> Dict[str, Any]:
+    def _backend_params(self, backend_name: str) -> dict[str, Any]:
         """Output-affecting settings beyond those already in the key payload.
 
         Decided by the same function as the repro hash
@@ -530,7 +535,7 @@ class LLMBaseModel(BaseModel, ABC):
             if counts_toward_identity(backend_name, f, getattr(self.model_cfg, f))
         }
 
-    def _check_cache(self, ctx: _LLMCallContext) -> Optional[Any]:
+    def _check_cache(self, ctx: _LLMCallContext) -> Any | None:
         """Return the cached parsed value, or None.
 
         Deliberately asymmetric with a live call: a hit carries the parsed
@@ -592,7 +597,7 @@ class LLMBaseModel(BaseModel, ABC):
     def _parse_and_diagnose(
         self, ctx: _LLMCallContext, attempt: int, raw: str,
         thinking: str = "", finish_reason: str = FINISH_REASON_UNKNOWN,
-    ) -> tuple[Optional[Any], Optional[str], Optional[AnswerRepair]]:
+    ) -> tuple[Any | None, str | None, AnswerRepair | None]:
         """Repair and parse raw LLM output; record its diagnostic.
 
         The diagnostic is recorded when ``meta.store_parse_diagnostics`` is
@@ -681,7 +686,7 @@ class LLMBaseModel(BaseModel, ABC):
 
     def _write_cache(
         self, ctx: _LLMCallContext, parsed: Any, raw: str, thinking: str = "",
-    ) -> Optional[Any]:
+    ) -> Any | None:
         """Write parsed result to cache with race-condition guard.
 
         Returns the existing cached value if another thread won the race,

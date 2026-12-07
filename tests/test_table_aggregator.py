@@ -15,10 +15,14 @@ from stagekit.analysis.repro_hash import repro_hash_from_dict
 from stagekit.analysis.run_index import RunIndex
 from stagekit.analysis.table_aggregator import PipelineTableAggregator
 from stagekit.config.classes import (
-    AppConfig, MetaConfig, DataConfig, ModelConfig, LLMConfig,
-    PipelineConfig, PipelineStageConfig,
+    AppConfig,
+    DataConfig,
+    LLMConfig,
+    MetaConfig,
+    ModelConfig,
+    PipelineConfig,
+    PipelineStageConfig,
 )
-
 
 # --------------------------------------------------
 # Fixtures

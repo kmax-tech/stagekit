@@ -1,7 +1,7 @@
 from pathlib import Path
-from typing import Dict
-from stagekit.splits.registry import create_split_strategy
+
 from stagekit.splits.config import load_split
+from stagekit.splits.registry import create_split_strategy
 from stagekit.utils.serialization import save_json
 
 
@@ -9,7 +9,7 @@ class SplitManager:
     def __init__(self, split_dir: Path):
         self.split_dir = split_dir
 
-    def load(self, split_id: str, dataset=None) -> Dict:
+    def load(self, split_id: str, dataset=None) -> dict:
         path = self.split_dir / f"{split_id}.json"
         # Widen to a plain dict: this method accesses split keys by
         # computed name, which a TypedDict cannot type.

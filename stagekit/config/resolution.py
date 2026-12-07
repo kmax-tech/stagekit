@@ -1,7 +1,7 @@
 # stagekit/config/resolution.py
 
 import copy
-from typing import List, cast
+from typing import cast
 
 from stagekit.config.classes import (
     AppConfig,
@@ -9,7 +9,7 @@ from stagekit.config.classes import (
     PipelineConfig,
     PipelineStageConfig,
 )
-from stagekit.config.io import load_named_config, load_model_config, merge_to_dataclass
+from stagekit.config.io import load_model_config, load_named_config, merge_to_dataclass
 from stagekit.config.validation import (
     ConfigValidationError,
     unset_fields_the_config_interpolates,
@@ -39,7 +39,7 @@ def dictcfg_to_appcfg(cfg_dictcfg) -> AppConfig:
 
 def resolve_pipeline_stages(
     pipeline_cfg: PipelineConfig,
-) -> List[PipelineStageConfig]:
+) -> list[PipelineStageConfig]:
     """
     Takes a PipelineConfig with stages (list of PipelineStageConfig)
     and returns a NEW list of PipelineStageConfig with all

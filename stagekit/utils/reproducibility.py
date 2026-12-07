@@ -2,8 +2,9 @@ import logging
 import os
 import random
 import subprocess
+from typing import Any
+
 import numpy as np
-from typing import Any, Dict
 
 logger = logging.getLogger(__name__)
 
@@ -29,7 +30,7 @@ def set_global_seed(seed: int) -> int:
     return seed
 
 
-def collect_reproducibility_info(seed: int) -> Dict[str, Any]:
+def collect_reproducibility_info(seed: int) -> dict[str, Any]:
     """Return a dictionary with seed + environment reproducibility info."""
 
     py_state = random.getstate()
@@ -39,7 +40,7 @@ def collect_reproducibility_info(seed: int) -> Dict[str, Any]:
     py_state_array = py_state[1]  # type: ignore[index]
     np_state_array = np_state[1]  # type: ignore[index]
 
-    info: Dict[str, Any] = {
+    info: dict[str, Any] = {
         "seed": seed,
         "python_random_state": list(py_state_array[:10]),
         "numpy_random_state": list(np_state_array[:10]),
@@ -53,9 +54,9 @@ def collect_reproducibility_info(seed: int) -> Dict[str, Any]:
     return info
 
 
-def _collect_git_info() -> Dict[str, Any]:
+def _collect_git_info() -> dict[str, Any]:
     """Capture git commit SHA and dirty-worktree flag."""
-    info: Dict[str, Any] = {}
+    info: dict[str, Any] = {}
     try:
         sha = subprocess.run(
             ["git", "rev-parse", "HEAD"],

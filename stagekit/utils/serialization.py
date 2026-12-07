@@ -3,11 +3,13 @@ import hashlib
 import json
 import os
 import tempfile
-import yaml
+from collections.abc import Iterable, Iterator
+from dataclasses import asdict, is_dataclass
 from pathlib import Path
-from typing import Any, Iterable, Iterator
+from typing import Any
+
 import numpy as np
-from dataclasses import is_dataclass, asdict
+import yaml
 
 
 def _to_jsonable(obj: Any):
