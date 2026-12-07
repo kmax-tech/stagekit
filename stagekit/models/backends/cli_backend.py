@@ -10,7 +10,10 @@ heuristic.
 
 Subprocesses run in an empty sandbox directory so config auto-discovery
 (CLAUDE.md, codex config walking up from cwd) finds nothing — the CLI
-must behave like a bare model, not like an agent in this repo.
+must behave like a bare model, not like an agent in this repo. The
+user-level files are found from every directory: claude is told to load
+no setting source; whether codex reads ~/.codex/AGENTS.md here is not
+checked (TODO.md).
 """
 
 import json
@@ -110,6 +113,11 @@ class ClaudeCliBackend(_CliBackend):
             "--mcp-config", '{"mcpServers":{}}',  # empty -> none load
             "--tools", "",                 # no built-in tools
             "--system-prompt", "",         # no default system prompt
+            # No setting source (user, project, local): the user's
+            # ~/.claude/CLAUDE.md loads from every cwd, the empty sandbox
+            # directory keeps out only a project's. One token, as probed
+            # with claude 2.1.332 on 2026-12-07 (NOTES.md of that day).
+            "--setting-sources=",
             "--no-session-persistence",
             "--output-format", "json",     # wrapper: is_error/subtype/result
         ]

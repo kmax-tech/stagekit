@@ -58,6 +58,13 @@ CASA (Liu, Feng & Chang, NAACL 2024: Suffizienz eines Arguments über kontrafakt
 
 ## Notiert, nicht geplant
 
+### Probe aus einem zweiten Projekt, 7.12.
+
+`/Users/max/projects/stagekit-testing` installiert stagekit mit CASA-Extra und lässt CASA mit einem Modell laufen; was dort lief, steht in dessen `README.md`. Offen daraus:
+
+- Das `codex_cli`-Backend ist nicht darauf geprüft, ob `codex exec` die Nutzerdatei `~/.codex/AGENTS.md` mitschickt, so wie das Claude-CLI es mit `~/.claude/CLAUDE.md` tat (`NOTES.md`, 2026-12-07).
+- Das Sandbox-Verzeichnis der CLI-Backends heißt `fallacy-detection-cli-sandbox` (`stagekit/models/backends/cli_backend.py:35`); der Name steht in dem, was das CLI dem Modell über die Umgebung mitgibt.
+
 ### Audit 2026-12-07
 
 Alle zehn Punkte des Registers `dev/AUDIT-2026-12-07.md` sind am 7.12. bearbeitet; der Abschnitt „Stand der Behebung“ dort nennt je Befund den Commit. `dev/check` (ruff, pyright, pytest) läuft als Hook vor jedem Commit und ist grün (660 Tests). Offen geblieben:

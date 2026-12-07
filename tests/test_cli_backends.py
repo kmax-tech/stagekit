@@ -54,6 +54,20 @@ class TestClaudeCli:
         assert seen["kwargs"]["cwd"] == str(_SANDBOX)
         assert seen["kwargs"]["input"] == "hi"
 
+    def test_user_settings_are_not_loaded(self, monkeypatch):
+        """No setting source: the user's ~/.claude/CLAUDE.md is found from
+        every cwd, so the empty sandbox directory does not keep it out."""
+        seen = {}
+
+        def fake_run(cmd, **kwargs):
+            seen["cmd"] = cmd
+            return _ok(_claude_payload())
+
+        monkeypatch.setattr(subprocess, "run", fake_run)
+        ClaudeCliBackend(model_name="claude-opus-4-6").generate("hi")
+
+        assert "--setting-sources=" in seen["cmd"]
+
     def test_error_payload_raises(self, monkeypatch):
         monkeypatch.setattr(subprocess, "run",
                             lambda *a, **k: _ok(_claude_payload(is_error=True, subtype="error")))
