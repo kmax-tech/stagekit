@@ -81,3 +81,54 @@ def test_every_framework_registry_has_its_home():
     that no LazyRegistry is missing from it."""
     for kind in topics.REGISTRY_HOMES:
         assert topics.registry_of(kind)._kind == kind
+
+
+def test_a_topic_loads_the_topics_it_requires_first(isolated):
+    reg, write_topic = isolated
+    write_topic("topic_base", """
+        REGISTRATIONS = {"thing": {"base": "topic_base_items"}}
+    """)
+    topic = write_topic("topic_needs_base", """
+        REQUIRES = ["topic_base"]
+        REGISTRATIONS = {"thing": {"extra": "topic_needs_base_items"}}
+    """)
+    topics.load_topics([topic])
+    assert reg.available() == ["base", "core_thing", "extra"]
+    assert topics.loaded_topics() == ("topic_base", topic)
+    topics.load_topics(["topic_base"])  # already loaded through the requirement
+    assert topics.loaded_topics() == ("topic_base", topic)
+
+
+def test_a_required_topic_that_fails_names_the_topic_that_required_it(isolated):
+    _, write_topic = isolated
+    topic = write_topic("topic_needs_missing", """
+        REQUIRES = ["no_such_topic"]
+        REGISTRATIONS = {"thing": {"a": "m"}}
+    """)
+    with pytest.raises(topics.TopicError, match="'no_such_topic' .*required by 'topic_needs_missing'"):
+        topics.load_topics([topic])
+    assert topics.loaded_topics() == ()
+
+
+def test_topics_that_require_each_other_are_refused(isolated):
+    _, write_topic = isolated
+    write_topic("topic_ring_a", """
+        REQUIRES = ["topic_ring_b"]
+        REGISTRATIONS = {"thing": {"a": "m"}}
+    """)
+    write_topic("topic_ring_b", """
+        REQUIRES = ["topic_ring_a"]
+        REGISTRATIONS = {"thing": {"b": "m"}}
+    """)
+    with pytest.raises(topics.TopicError, match="require each other: topic_ring_a -> topic_ring_b -> topic_ring_a"):
+        topics.load_topics(["topic_ring_a"])
+
+
+def test_requires_must_be_a_list_of_names(isolated):
+    _, write_topic = isolated
+    topic = write_topic("topic_bad_requires", """
+        REQUIRES = "topic_base"
+        REGISTRATIONS = {"thing": {"a": "m"}}
+    """)
+    with pytest.raises(topics.TopicError, match="topic 'topic_bad_requires': REQUIRES must be a list"):
+        topics.load_topics([topic])

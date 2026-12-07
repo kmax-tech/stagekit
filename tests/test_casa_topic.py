@@ -72,3 +72,52 @@ def test_the_framework_never_imports_the_topic():
 def test_the_import_scan_sees_the_topics_own_imports():
     """Probe: the same walk finds a known import, so an empty result above means something."""
     assert "stagekit_casa.schemas" in _imports(ROOT / "stagekit_casa" / "claims.py")
+
+
+# ── the framework's conformance checks over every name the topic registers ──
+# In a project these run over the project topic's own map; CASA's names are
+# in this topic's map, so they are checked here (new stage included).
+
+import importlib
+
+import pytest
+
+import stagekit_casa
+from stagekit.pipeline import conformance
+from stagekit_casa import schemas
+
+# Importing a module registers its names directly; the topic itself stays
+# unloaded in this process (tests/conftest.py).
+for _names in stagekit_casa.REGISTRATIONS.values():
+    for _module in set(_names.values()):
+        importlib.import_module(_module)
+
+
+@pytest.mark.parametrize("name", sorted(stagekit_casa.REGISTRATIONS["stage"]))
+def test_stage_conforms(name):
+    assert conformance.check_stage(name) == []
+
+
+@pytest.mark.parametrize("name", sorted(stagekit_casa.REGISTRATIONS["prompt"]))
+def test_prompt_conforms(name):
+    assert conformance.check_prompt(name) == []
+
+
+@pytest.mark.parametrize("name", sorted(stagekit_casa.REGISTRATIONS["parser"]))
+def test_parser_conforms(name):
+    assert conformance.check_parser(name) == []
+
+
+def test_parser_cache_ids_are_unique():
+    assert conformance.check_parser_cache_ids(stagekit_casa.REGISTRATIONS["parser"]) == []
+
+
+@pytest.mark.parametrize("name", ["CASA_CLAIMS", "CASA_SKIPPED", "CASA_UNITS",
+                                  "CASA_UNIT_SCORES", "CASA_SCORES"])
+def test_schema_conforms(name):
+    assert conformance.check_artifact_schema(getattr(schemas, name), where=name) == []
+
+
+def test_the_conformance_check_finds_a_breach():
+    """Probe: the stage check reports a name it cannot resolve, so the empty lists above mean something."""
+    assert conformance.check_stage("casa_no_such_stage") != []

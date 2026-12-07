@@ -14,6 +14,15 @@ registries::
 The modules themselves stay unimported until a name is first used, as
 before. Loading is idempotent per process: a topic loaded twice is added
 once.
+
+A topic that builds on another names it in ``REQUIRES``, a list of topic
+names; those are loaded first::
+
+    REQUIRES = ["stagekit_casa"]
+
+So a config (also the stored config of an earlier run) that names only the
+requiring topic still gets both, and each topic's map holds its own
+modules only.
 """
 
 from __future__ import annotations
@@ -61,42 +70,68 @@ def registry_of(kind: str) -> LazyRegistry:
 def load_topics(topics: Sequence[str]) -> None:
     """Import each topic and add its ``REGISTRATIONS`` to the registries.
 
+    A topic's ``REQUIRES`` are loaded before the topic itself; a required
+    topic that loaded stays loaded when the topic requiring it is refused
+    afterwards.
+
     Raises:
         TopicError: If a topic cannot be imported, has no
-            ``REGISTRATIONS``, registers under a kind no registry has, or
-            maps a name that another topic or the framework maps elsewhere.
-            The message names the topic.
+            ``REGISTRATIONS``, has a ``REQUIRES`` that is not a list of
+            names, requires a topic that requires it back, registers
+            under a kind no registry has, or maps a name that another
+            topic or the framework maps elsewhere. The message names the
+            topic, and for a required topic the one that required it.
     """
     for topic in topics:
-        if topic in _loaded:
-            continue
-        try:
-            module = importlib.import_module(topic)
-        except ImportError as exc:
-            raise TopicError(f"topic '{topic}' (in topics) cannot be imported: {exc}") from exc
-        registrations = getattr(module, "REGISTRATIONS", None)
-        if not isinstance(registrations, dict):
+        _load_topic(topic, required_by=())
+
+
+def _load_topic(topic: str, *, required_by: tuple[str, ...]) -> None:
+    """Load *topic* after the topics it requires.
+
+    Args:
+        topic: Module name of the topic.
+        required_by: The chain of topics whose ``REQUIRES`` led here,
+            outermost first; empty for a topic named in the config.
+    """
+    if topic in _loaded:
+        return
+    if topic in required_by:
+        ring = " -> ".join([*required_by[required_by.index(topic):], topic])
+        raise TopicError(f"topics require each other: {ring}")
+    origin = f" (required by '{required_by[-1]}')" if required_by else " (in topics)"
+    try:
+        module = importlib.import_module(topic)
+    except ImportError as exc:
+        raise TopicError(f"topic '{topic}'{origin} cannot be imported: {exc}") from exc
+    registrations = getattr(module, "REGISTRATIONS", None)
+    if not isinstance(registrations, dict):
+        raise TopicError(
+            f"topic '{topic}' has no REGISTRATIONS mapping "
+            f"(registry kind -> {{name: module}})"
+        )
+    requires = getattr(module, "REQUIRES", [])
+    if not isinstance(requires, list) or not all(isinstance(r, str) for r in requires):
+        raise TopicError(f"topic '{topic}': REQUIRES must be a list of topic names, got {requires!r}")
+    for required in requires:
+        _load_topic(required, required_by=(*required_by, topic))
+    unknown = sorted(set(registrations) - set(REGISTRY_HOMES))
+    if unknown:
+        raise TopicError(
+            f"topic '{topic}' registers under {unknown}, which no registry knows "
+            f"(registries: {sorted(REGISTRY_HOMES)})"
+        )
+    # All conflicts first, so a refused topic leaves no registry half-extended.
+    for kind, entries in registrations.items():
+        taken = registry_of(kind).conflicts(entries)
+        if taken:
             raise TopicError(
-                f"topic '{topic}' has no REGISTRATIONS mapping "
-                f"(registry kind -> {{name: module}})"
+                f"topic '{topic}' registers {kind} names that are already "
+                f"mapped to other modules: {taken}"
             )
-        unknown = sorted(set(registrations) - set(REGISTRY_HOMES))
-        if unknown:
-            raise TopicError(
-                f"topic '{topic}' registers under {unknown}, which no registry knows "
-                f"(registries: {sorted(REGISTRY_HOMES)})"
-            )
-        # All conflicts first, so a refused topic leaves no registry half-extended.
-        for kind, entries in registrations.items():
-            taken = registry_of(kind).conflicts(entries)
-            if taken:
-                raise TopicError(
-                    f"topic '{topic}' registers {kind} names that are already "
-                    f"mapped to other modules: {taken}"
-                )
-        for kind, entries in registrations.items():
-            registry_of(kind).add_modules(entries, topic=topic)
-        _loaded.append(topic)
+    for kind, entries in registrations.items():
+        registry_of(kind).add_modules(entries, topic=topic)
+    _loaded.append(topic)
 
 
 def loaded_topics() -> tuple[str, ...]:
