@@ -1,4 +1,4 @@
-"""Two helpers every CASA stage shares: a config check and the skip count."""
+"""Helpers the CASA stages share: a config check, the skip count, the NLI label check."""
 
 from stagekit.config.classes import PipelineStageConfig
 
@@ -35,3 +35,25 @@ def count_reasons(skipped: list[dict]) -> dict[str, int]:
     for s in skipped:
         counts[s["reason"]] = counts.get(s["reason"], 0) + 1
     return counts
+
+
+#: The two labels CASA's vote and its estimand read (MNLI names, lowercased).
+REQUIRED_NLI_LABELS = ("contradiction", "entailment")
+
+
+def require_nli_labels(nli: dict[str, float], *, where: str) -> None:
+    """Refuse an NLI result that lacks the labels the scoring reads.
+
+    A checkpoint whose labels are named otherwise (``LABEL_0`` ...) would
+    count as zero entailment and zero contradiction in every unit, and the
+    vote's tiebreak would then call every argument sufficient.
+
+    Raises:
+        RuntimeError: Naming *where* the result came from and its labels.
+    """
+    missing = [label for label in REQUIRED_NLI_LABELS if label not in nli]
+    if missing:
+        raise RuntimeError(
+            f"{where}: NLI result lacks the labels {missing} (has: {sorted(nli)}); "
+            f"CASA's scoring needs an MNLI-style model with the labels {list(REQUIRED_NLI_LABELS)}"
+        )

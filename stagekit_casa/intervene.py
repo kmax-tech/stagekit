@@ -16,7 +16,9 @@ sentence UNCHANGED (the lab and the original let that through — on
 Climate 30 % of premises, 2 % on BIG-bench); the port keeps the unit so
 the item-wise diff against the lab run holds, but flags it
 (``neg_premise_unchanged``) and counts it, because a unit whose
-"negation" is the premise itself measures nothing.
+"negation" is the premise itself measures nothing. The same holds for the
+conclusion: its contexts are then sampled for ¬P ∧ C, and every unit of
+the item carries ``neg_conclusion_unchanged``.
 """
 
 import importlib.metadata
@@ -146,12 +148,14 @@ class CasaInterveneStage(LLMWorkflowStage):
         skipped: list[dict] = []
         sample_jobs: list[dict] = []   # meta + fields; grouped by prompt below
         n_unchanged = 0
+        n_conclusions_unchanged = 0
         for entry in entries:
-            neg_conclusion, _ = negate_sentence(negator, entry["conclusion"])
+            neg_conclusion, conclusion_unchanged = negate_sentence(negator, entry["conclusion"])
             if neg_conclusion is None:
                 skipped.append({"id": entry["id"], "premise_index": None,
                                 "reason": "negation_failed"})
                 continue
+            n_conclusions_unchanged += conclusion_unchanged
             premises = entry["premises"]
             for j, premise in enumerate(premises):
                 neg_premise, unchanged = negate_sentence(negator, premise)
@@ -176,6 +180,7 @@ class CasaInterveneStage(LLMWorkflowStage):
                         "id": entry["id"], "premise_index": j, "premise": premise,
                         "neg_premise": neg_premise, "neg_premise_unchanged": unchanged,
                         "conclusion": entry["conclusion"], "neg_conclusion": neg_conclusion,
+                        "neg_conclusion_unchanged": conclusion_unchanged,
                         **({"given_context": entry["given_context"]} if given else {}),
                     },
                 })
@@ -245,6 +250,7 @@ class CasaInterveneStage(LLMWorkflowStage):
             "n_premise_stages": len(sample_jobs),
             "n_contexts": n_contexts,
             "negation_unchanged_stages": n_unchanged,
+            "negation_unchanged_conclusions": n_conclusions_unchanged,
             "negator": negator_id,
             "skipped_total": len(skipped),
             "skipped_by_reason": count_reasons(skipped),

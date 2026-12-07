@@ -268,6 +268,15 @@ class TestIntervene:
         assert len(units) == 3 and all(u["neg_premise_unchanged"] for u in units)
         assert result.metrics["negation_unchanged_stages"] == 1
 
+    def test_unchanged_conclusion_negation_is_kept_and_flagged(self, tmp_path, fake_negator):
+        claims = [{**CLAIMS[1], "conclusion": "UNCHANGED conclusion"}, CLAIMS[0]]
+        result = _intervene(_FakeCasaModel(), tmp_path, claims=claims)
+        units = result.artifacts["casa_intervene.units"]
+        assert {u["neg_conclusion_unchanged"] for u in units if u["id"] == "r3"} == {True}
+        assert {u["neg_conclusion_unchanged"] for u in units if u["id"] == "r1"} == {False}
+        assert result.metrics["negation_unchanged_conclusions"] == 1
+        assert result.metrics["negation_unchanged_stages"] == 0
+
     def test_negation_failure_and_empty_sampling_are_skips(self, tmp_path, fake_negator):
         claims = [
             {**CLAIMS[0], "premises": ["RAISE me", "p two"]},
@@ -331,6 +340,15 @@ class TestEstimate:
         assert scores[0]["nli"]["entailment"] == 0.7
         assert result.metrics["nli_model"] == "some/nli"
         assert result.metrics["mean_entailment"] == 0.7
+
+    def test_a_model_with_other_label_names_is_refused(self, tmp_path, monkeypatch):
+        monkeypatch.setattr("stagekit_casa.nli_pairs.score_pairs",
+                            lambda pairs, **kw: [{"label_0": 0.1, "label_1": 0.9} for _ in pairs])
+        ctx = _ctx("casa_estimate", "casa_estimate", tmp_path,
+                   artifacts={"casa_intervene.units": UNITS}, depends_on=["casa_intervene"],
+                   units_artifact="casa_intervene.units", nli_model="some/other-labels")
+        with pytest.raises(RuntimeError, match="some/other-labels.*lacks the labels"):
+            CasaEstimateStage().run(None, None, ctx)
 
     def test_default_model_is_casas(self):
         assert nli_pairs.DEFAULT_NLI_MODEL == "facebook/bart-large-mnli"
@@ -417,7 +435,7 @@ class TestDiagnostics:
 
 
 class TestScoreStage:
-    def _run(self, tmp_path, rule=None):
+    def _run(self, tmp_path, rule=None, *, drop=(), missing_premise=None, nli_override=None):
         claims = [
             {"id": "r1", "text": "t1", "claims": ["p one", "p two", "c one"], "conclusion_index": 2,
              "conclusion": "c one", "premises": ["p one", "p two"]},
@@ -432,6 +450,7 @@ class TestScoreStage:
                               "conclusion": "c", "neg_conclusion": "nc", "context": f"ctx{k}",
                               "revised": f"ctx{k} p{j}", "revision_response": "", "sample_response": "",
                               "negator": "x"})
+        units = [u for u in units if (u["id"], u["premise_index"]) not in drop]
         # r1: premise 0 sufficient, premise 1 insufficient; r3 sufficient
         scores = []
         for u in units:
@@ -444,6 +463,10 @@ class TestScoreStage:
                     "scores_artifact": "casa_estimate.unit_scores"}
         if rule:
             override["premise_rule"] = rule
+        if missing_premise:
+            override["missing_premise"] = missing_premise
+        if nli_override:
+            scores = [{**s, "nli": nli_override} for s in scores]
         ctx = _ctx("casa_score", "casa_score", tmp_path,
                    artifacts={"casa_claim_extract.claims": claims, "casa_intervene.units": units,
                               "casa_estimate.unit_scores": scores},
@@ -463,6 +486,53 @@ class TestScoreStage:
         assert (ctx.stage_dir / "stories.md").exists()
         text = (ctx.stage_dir / "stories.md").read_text(encoding="utf-8")
         assert "## r1 · pred: insufficient" in text and "**Revised** (do(X=1))" in text
+
+    def test_an_item_with_a_premise_without_units_gets_no_verdict(self, tmp_path):
+        """r1's insufficient premise lost all its units: scored on the rest it
+        would read 'sufficient'. By default the item is a skip, and counted."""
+        result, _ = self._run(tmp_path, drop={("r1", 1)})
+        assert [i["id"] for i in result.artifacts["casa_score.casa_scores"]] == ["r3"]
+        assert [p["id"] for p in result.artifacts["casa_score.predictions"]] == ["r3"]
+        assert result.artifacts["casa_score.skipped"] == [
+            {"id": "r1", "reason": "premise_without_units", "premise_indices": [1]}]
+        m = result.metrics
+        assert m["items_with_unscored_premise"] == 1
+        assert m["skipped_by_reason"] == {"premise_without_units": 1}
+        assert m["missing_premise"] == "skip_item"
+
+    def test_scoring_the_remaining_premises_is_a_named_choice(self, tmp_path):
+        result, _ = self._run(tmp_path, drop={("r1", 1)}, missing_premise="score_rest")
+        items = {i["id"]: i for i in result.artifacts["casa_score.casa_scores"]}
+        assert items["r1"]["pred_vote"] == "sufficient"       # the released code's behaviour
+        assert items["r1"]["n_premises"] == 2 and items["r1"]["n_premises_scored"] == 1
+        assert result.artifacts["casa_score.skipped"] == []
+        assert result.metrics["items_with_unscored_premise"] == 1   # counted either way
+
+    def test_an_item_without_any_unit_is_a_skip_in_both_modes(self, tmp_path):
+        for mode in ("skip_item", "score_rest"):
+            result, _ = self._run(tmp_path, drop={("r3", 0)}, missing_premise=mode)
+            assert {"id": "r3", "reason": "no_units"} in [
+                {k: s[k] for k in ("id", "reason")} for s in result.artifacts["casa_score.skipped"]]
+
+    def test_complete_items_are_scored_as_before(self, tmp_path):
+        result, _ = self._run(tmp_path)
+        assert result.artifacts["casa_score.skipped"] == []
+        assert result.metrics["items_with_unscored_premise"] == 0
+
+    def test_nli_scores_without_the_two_labels_are_refused(self, tmp_path):
+        """A checkpoint with label names LABEL_0.. would otherwise read as 'sufficient' everywhere."""
+        with pytest.raises(RuntimeError, match=r"lacks the labels \['contradiction', 'entailment'\]"):
+            self._run(tmp_path, nli_override={"label_0": 0.1, "label_1": 0.2, "label_2": 0.7})
+
+    def test_missing_premise_config_rule(self):
+        cfg = PipelineStageConfig(
+            name="casa_score", stage_type="casa_score",
+            depends_on=["casa_claim_extract", "casa_intervene", "casa_estimate"],
+            config_override={"claims_artifact": "casa_claim_extract.claims",
+                             "units_artifact": "casa_intervene.units",
+                             "scores_artifact": "casa_estimate.unit_scores",
+                             "missing_premise": "drop"})
+        assert any("missing_premise" in e for e in CasaScoreStage.check_stage_config(cfg, AppConfig()))
 
     def test_majority_rule_flips_the_tie(self, tmp_path):
         result, _ = self._run(tmp_path, rule="majority")

@@ -26,13 +26,22 @@ from stagekit.pipeline.registry import register_stage
 from stagekit.stages.artifact_schemas import PREDICTION_BATCH
 from stagekit.stages.base import PipelineStage, StageContext, StageResult
 from stagekit.stages.canonical.schema import get_binary_label
-from stagekit_casa.checks import artifact_prefix_errors
-from stagekit_casa.schemas import CASA_SCORES
+from stagekit_casa.checks import artifact_prefix_errors, count_reasons, require_nli_labels
+from stagekit_casa.schemas import CASA_SCORES, CASA_SKIPPED
 
 logger = logging.getLogger(__name__)
 
 PREMISE_RULES = ("any_insufficient", "majority")
 DEFAULT_PREMISE_RULE = "any_insufficient"
+
+#: What happens to an argument when one of its premises has no unit left
+#: (negation failed, no context sampled, every revision failed).
+#: ``skip_item``: the argument gets no verdict — under ``any_insufficient``
+#: the missing premise could be the one that fails it. ``score_rest``: the
+#: verdict comes from the premises that have units (the released code and
+#: the lab run). Either way the metrics count such arguments.
+MISSING_PREMISE_MODES = ("skip_item", "score_rest")
+DEFAULT_MISSING_PREMISE = "skip_item"
 
 #: CASA's verdicts -> the canonical binary label (fallacy = insufficient, §3.1).
 VERDICT_TO_STATUS = {"insufficient": "fallacy", "sufficient": "non-fallacy"}
@@ -137,6 +146,7 @@ def diagnostics(units: list[dict], scores_by_key: dict) -> dict:
         if len({u["context"].strip() for u in us}) < len(us)
     )
     unchanged = sum(1 for us in by_stage.values() if us[0].get("neg_premise_unchanged"))
+    conclusions_unchanged = len({u["id"] for u in units if u.get("neg_conclusion_unchanged")})
 
     empty = missing = prefix = conc = advers = hedge = 0
     contra_with = [0, 0]      # units, contradictions — new concessive
@@ -173,6 +183,7 @@ def diagnostics(units: list[dict], scores_by_key: dict) -> dict:
         "stages_short": short,
         "stages_duplicate_context": dup,
         "stages_negation_unchanged": unchanged,
+        "items_conclusion_negation_unchanged": conclusions_unchanged,
         "empty_interventions": empty,
         "premise_missing": missing,
         "parser_prefix_rest": prefix,
@@ -243,15 +254,25 @@ class CasaScoreStage(PipelineStage):
     Config keys:
         claims_artifact, units_artifact, scores_artifact: producer keys (required).
         premise_rule: any_insufficient (CASA's code, default) | majority.
-    Artifacts: ``predictions`` (feeds eval_predictions) and ``casa_scores``.
+        missing_premise: skip_item (default) | score_rest — what an argument
+            gets when one of its premises has no unit (``MISSING_PREMISE_MODES``).
+    Artifacts: ``predictions`` (a verdict per scored argument, as
+    ``fallacy_status``), ``casa_scores`` and ``skipped`` (id, reason:
+    no_units | premise_without_units, the latter with ``premise_indices``).
+
+    Raises:
+        RuntimeError: If a unit has no NLI score, an NLI score lacks the
+            labels ``entailment`` and ``contradiction``, or no argument
+            received a verdict.
     """
 
     requires_data = True
-    provides_artifacts = ["predictions", "casa_scores"]
+    provides_artifacts = ["predictions", "casa_scores", "skipped"]
     publishes = {"casa_scores": "casa_scores.json"}
-    artifact_schemas = {"predictions": PREDICTION_BATCH, "casa_scores": CASA_SCORES}
+    artifact_schemas = {"predictions": PREDICTION_BATCH, "casa_scores": CASA_SCORES,
+                        "skipped": CASA_SKIPPED}
     required_config = ["claims_artifact", "units_artifact", "scores_artifact"]
-    optional_config = ["premise_rule"]
+    optional_config = ["premise_rule", "missing_premise"]
 
     @classmethod
     def check_stage_config(cls, stage_cfg: PipelineStageConfig, cfg: AppConfig) -> list[str]:
@@ -264,6 +285,11 @@ class CasaScoreStage(PipelineStage):
             errors.append(
                 f"stage '{stage_cfg.name}': premise_rule {rule!r} not in {PREMISE_RULES}"
             )
+        mode = (stage_cfg.config_override or {}).get("missing_premise")
+        if mode is not None and mode not in MISSING_PREMISE_MODES:
+            errors.append(
+                f"stage '{stage_cfg.name}': missing_premise {mode!r} not in {MISSING_PREMISE_MODES}"
+            )
         return errors
 
     def run(self, model, data, ctx: StageContext) -> StageResult:
@@ -271,6 +297,7 @@ class CasaScoreStage(PipelineStage):
         stage_name = ctx.stage_cfg.name  # type: ignore[union-attr]  # always set at runtime
         co = self.get_config(ctx.stage_cfg)
         rule = co.get("premise_rule", DEFAULT_PREMISE_RULE)
+        missing_premise = co.get("missing_premise", DEFAULT_MISSING_PREMISE)
 
         claims = self._artifact(ctx, co["claims_artifact"], stage_name)
         units = self._artifact(ctx, co["units_artifact"], stage_name)
@@ -286,13 +313,19 @@ class CasaScoreStage(PipelineStage):
                 f"(first: {missing[0]['id']}|p{missing[0]['premise_index']})"
             )
 
+        if unit_scores:
+            require_nli_labels(unit_scores[0]["nli"], where=f"{stage_name}: {co['scores_artifact']}")
+
         items, predictions, skipped = [], [], []
+        n_unscored_premise = 0
         for c in claims:
             per_premise = []
             all_nli = []
+            without_units: list[int] = []
             for j, premise in enumerate(c["premises"]):
                 stage_units = [u for u in units if u["id"] == c["id"] and u["premise_index"] == j]
                 if not stage_units:
+                    without_units.append(j)
                     continue
                 nli = [scores_by_key[(u["id"], u["premise_index"], u["unit_index"])]
                        for u in stage_units]
@@ -303,6 +336,12 @@ class CasaScoreStage(PipelineStage):
             if not per_premise:
                 skipped.append({"id": c["id"], "reason": "no_units"})
                 continue
+            if without_units:
+                n_unscored_premise += 1
+                if missing_premise == "skip_item":
+                    skipped.append({"id": c["id"], "reason": "premise_without_units",
+                                    "premise_indices": without_units})
+                    continue
             verdict = combine_premises(per_premise, rule, all_nli)
             items.append({
                 "id": c["id"],
@@ -329,7 +368,10 @@ class CasaScoreStage(PipelineStage):
             "premise_rule": rule,
             "n_items_input": len(data),
             "n_items_with_claims": len(claims),
-            "skipped_no_units": len(skipped),
+            "missing_premise": missing_premise,
+            "skipped_no_units": sum(1 for s in skipped if s["reason"] == "no_units"),
+            "skipped_by_reason": count_reasons(skipped),
+            "items_with_unscored_premise": n_unscored_premise,
             "pred_insufficient": sum(1 for i in items if i["pred_vote"] == "insufficient"),
             **self._all_items_metrics(data, predictions),
             **diagnostics(units, scores_by_key),
@@ -337,7 +379,8 @@ class CasaScoreStage(PipelineStage):
         return StageResult(
             metrics=metrics,
             artifacts={f"{stage_name}.predictions": predictions,
-                       f"{stage_name}.casa_scores": items},
+                       f"{stage_name}.casa_scores": items,
+                       f"{stage_name}.skipped": skipped},
             data=data,
         )
 

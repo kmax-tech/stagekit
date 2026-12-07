@@ -12,7 +12,7 @@ import logging
 from stagekit.config.classes import AppConfig, PipelineStageConfig
 from stagekit.pipeline.registry import register_stage
 from stagekit.stages.base import PipelineStage, StageContext, StageResult
-from stagekit_casa.checks import artifact_prefix_errors
+from stagekit_casa.checks import artifact_prefix_errors, require_nli_labels
 from stagekit_casa.nli_pairs import DEFAULT_NLI_MODEL
 from stagekit_casa.schemas import CASA_UNIT_SCORES
 
@@ -28,6 +28,8 @@ class CasaEstimateStage(PipelineStage):
     Config keys:
         units_artifact: ``<stage>.units`` from casa_intervene (required).
         nli_model:      Hugging Face id (default facebook/bart-large-mnli).
+                        Its labels must include ``entailment`` and
+                        ``contradiction``; another naming is refused.
         batch_size:     Pairs per forward pass (default 16).
     """
 
@@ -62,6 +64,8 @@ class CasaEstimateStage(PipelineStage):
 
         pairs = [(u["revised"], u["conclusion"]) for u in units]
         probs = score_pairs(pairs, model_name=nli_model, batch_size=batch_size)
+        if probs:
+            require_nli_labels(probs[0], where=f"{stage_name}: model '{nli_model}'")
         if len(probs) != len(units):
             raise RuntimeError(
                 f"{stage_name}: NLI returned {len(probs)} results for {len(units)} units"

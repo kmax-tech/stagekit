@@ -1,6 +1,6 @@
 # Plan: Die neun offenen Punkte des Audits vom 7.12. beheben, bevor im Paper-Labor ein Experiment läuft
 
-**Stand:** 2026-12-07 · Schritt 1 von 9 · arbeitet
+**Stand:** 2026-12-07 · Schritt 2 von 9 · arbeitet
 
 **Ziel.** Ein CASA-Ergebnis kann nicht mehr still falsch sein, Fehlermeldungen führen in diesem Repo nicht mehr ins Leere, und Text und Code beschreiben dasselbe. Befunde mit Stelle und Beleg: `dev/AUDIT-2026-12-07.md` (Nummern A1–D5 dort).
 
@@ -10,8 +10,8 @@
 
 Ein Commit je Schritt; jeder neue Test war vorher rot.
 
-1. → CASA-Ergebnis absichern (A1–A3): Prämisse ohne Kontext zählt und macht das Argument zum Ausfall; unbekannte NLI-Labels brechen ab; unveränderte Verneinung der Behauptung wird gezählt.
-2. ○ Fehler des Antwortlesers von Modellausfällen trennen (A4); Meldung in die Ausfalldaten.
+1. ✓ CASA-Ergebnis absichern (A1–A3): ein Argument mit einer Prämisse ohne Kontext bekommt kein Urteil und steht in `casa_score.skipped` (Schalter `missing_premise`, Vorgabe `skip_item`); NLI-Ergebnisse ohne die Labels `entailment` und `contradiction` brechen ab; die unveränderte Verneinung der Behauptung wird je Einheit vermerkt und gezählt.
+2. → Fehler des Antwortlesers von Modellausfällen trennen (A4); Meldung in die Ausfalldaten.
 3. ○ Pin-Kommando (A5): als `python -m stagekit.run.pin` ausliefern oder Meldungen neutral fassen.
 4. ○ Drei kleine Korrekturen (A6–A8): Modell nur für Stufen mit `requires_model`; toter `except KeyError`; `labkit>=0.108.0`. Dazu A9, A10 (Meldung beim Festhalten, ganzer Artefaktschlüssel).
 5. ○ Namen und Zähler bei CASA (B1–B5): `ps_mean` je Ebene, `premise_*` statt `stage*`, Zähler für Argumente ohne Label.
@@ -23,8 +23,9 @@ Ein Commit je Schritt; jeder neue Test war vorher rot.
 ## Entscheidungen
 
 - Max, 2026-12-07: alle neun Punkte angehen; im Paper-Labor ist noch kein Experiment gestartet, Kennzahlen dürfen also umbenannt werden.
-- Offen, bei Max: Schritt 1 ändert in fallacy-detection, welche Argumente ein CASA-Urteil bekommen (ein Argument mit einer Prämisse ohne Kontext wird Ausfall statt bewertet). Die gespeicherten Läufe dort bleiben, wie sie sind; ein neuer Lauf wäre nicht mehr Zeile für Zeile mit dem Labor-Lauf vergleichbar. Vorschlag: als benannter Schalter mit dem neuen Verhalten als Vorgabe.
+- Claude, 2026-12-07: `missing_premise` ist ein benannter Schalter mit `skip_item` als Vorgabe. In den zwei vollständigen gespeicherten CASA-Läufen von fallacy-detection (198 und 104 Argumente) hat kein Argument eine Prämisse ohne Kontext; die Vorgabe hätte dort kein Urteil geändert.
 
 ## Geprüft und nicht geprüft
 
-- Nicht geprüft: alles; Schritt 1 läuft.
+- Geprüft (Schritt 1): `pytest tests/` 630 bestanden, 1 rot (`torch`); sieben der acht neuen Tests waren vorher rot, der achte (Konfigurationsregel) war schon grün, weil ein unbekannter Schlüssel ohnehin abgelehnt wird. fallacy-detection: dieselben fünf roten Tests, 1228 bestanden.
+- Nicht geprüft: Schritte 2–9.
