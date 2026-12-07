@@ -28,7 +28,7 @@ class Answer(NamedTuple):
         finish_reason: Why the model stopped, as the backend reported it
             (e.g. "stop", or "length" for an answer cut off at the token
             limit); ``FINISH_REASON_UNKNOWN`` ("unknown") when the backend
-            reports none. Only the labkit backend passes one today.
+            reports none. The labkit and the vllm backend pass one.
     """
 
     raw: str

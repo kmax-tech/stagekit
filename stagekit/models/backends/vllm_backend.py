@@ -29,6 +29,7 @@ from typing import Any
 import requests
 
 from stagekit.models.backends.backends_base import (
+    FINISH_REASON_UNKNOWN,
     Answer,
     BackendContractError,
     LLMBackend,
@@ -231,7 +232,8 @@ class VllmBackend(LLMBackend):
                 the response has no trace field — the exact shape of a server
                 started without ``--reasoning-parser``.
         """
-        message = (body.get("choices") or [{}])[0].get("message") or {}
+        choice = (body.get("choices") or [{}])[0]
+        message = choice.get("message") or {}
         content = message.get("content") or ""
         # vLLM 0.28 names it `reasoning`; earlier versions `reasoning_content`.
         thinking = (
@@ -252,4 +254,6 @@ class VllmBackend(LLMBackend):
                 f"or set reasoning: false if it truly does not think."
             )
 
-        return Answer(raw=content, thinking=thinking)
+        # "length": the token budget ended, for a reasoning model possibly inside the trace
+        return Answer(raw=content, thinking=thinking,
+                      finish_reason=choice.get("finish_reason") or FINISH_REASON_UNKNOWN)

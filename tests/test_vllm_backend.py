@@ -101,6 +101,19 @@ class TestConstruction:
         assert VllmBackend(model_name="m").model_digest == UNAVAILABLE
 
 
+class TestFinishReason:
+
+    def test_the_servers_finish_reason_is_passed_on(self, server):
+        body = _chat("", thinking="still thinking when the budget")
+        body["choices"][0]["finish_reason"] = "length"
+        server["answer"] = _Resp(body)
+        assert VllmBackend(model_name="m", reasoning=True).generate("p").finish_reason == "length"
+
+    def test_a_response_without_one_is_unknown(self, server):
+        server["answer"] = _Resp(_chat("Argument"))
+        assert VllmBackend(model_name="m").generate("p").finish_reason == "unknown"
+
+
 class TestReasoningGuard:
 
     def test_separated_trace_is_kept_apart(self, server):
