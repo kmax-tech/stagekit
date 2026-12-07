@@ -25,13 +25,26 @@ class FakeCache:
 
     def __init__(self, error=None):
         self.calls = []
+        self.redraws = []
         self.error = error
 
-    def complete(self, alias, prompt, *, temperature=None, max_tokens=None):
+    def complete(self, alias, prompt, *, temperature=None, max_tokens=None, redraw=0):
         self.calls.append((alias, prompt, temperature, max_tokens))
+        self.redraws.append(redraw)
         if self.error is not None:
             raise self.error
-        return SimpleNamespace(response=_response(f"answer to {prompt}"), origin=None)
+        return SimpleNamespace(response=_response(f"answer {redraw} to {prompt}"), origin=None)
+
+
+class CacheWithoutRedraw:
+    """``Cache.complete`` of a labkit up to 0.119.0: no ``redraw`` argument."""
+
+    def __init__(self):
+        self.calls = 0
+
+    def complete(self, alias, prompt, *, temperature=None, max_tokens=None):
+        self.calls += 1
+        return SimpleNamespace(response=_response("stored answer"), origin=None)
 
 
 def _backend(**overrides):
@@ -44,7 +57,7 @@ def test_a_call_goes_through_the_bound_cache():
     with answers_through(cache):
         answer = backend.generate("p")
     assert isinstance(backend, LabkitBackend)
-    assert (answer.raw, answer.thinking, answer.finish_reason) == ("answer to p", "trace", "stop")
+    assert (answer.raw, answer.thinking, answer.finish_reason) == ("answer 0 to p", "trace", "stop")
     assert cache.calls == [("llama3.2", "p", 0.3, None)]
 
 
@@ -77,6 +90,41 @@ def test_a_replay_miss_stops_the_call_instead_of_being_retried():
             prompt="p", parser_fields={}, max_retries=3, prompt_version="v1", item_id="i1",
         )
     assert len(cache.calls) == 1
+
+
+def test_an_unreadable_answer_is_drawn_again_under_the_next_redraw_number():
+    """labkit stores every answer under its key; without the number a retry
+    reads the stored, unreadable answer again."""
+    from tests.llm_harness import FakeParser
+
+    cache = FakeCache()
+    model = HarnessModel(
+        model_cfg(backend="labkit"), meta_cfg(max_retries=3), backend=_backend(), parser=FakeParser(script=["none", "none"]),
+    )
+    with answers_through(cache):
+        result = model._execute_llm_call(
+            prompt="p", parser_fields={}, max_retries=3, prompt_version="v1", item_id="i1",
+        )
+    assert cache.redraws == [0, 1, 2]
+    assert (result.success, result.attempts, result.raw_response) == (True, 3, "answer 2 to p")
+
+
+def test_a_labkit_without_redraw_ends_the_retry_instead_of_reading_the_same_answer():
+    """Up to labkit 0.119.0 a second call reads the stored answer again:
+    retrying is refused once, as a fault of the setup, not repeated."""
+    from tests.llm_harness import FakeParser
+
+    cache = CacheWithoutRedraw()
+    model = HarnessModel(
+        model_cfg(backend="labkit"), meta_cfg(max_retries=3), backend=_backend(), parser=FakeParser(script=["none"]),
+    )
+    with answers_through(cache):
+        result = model._execute_llm_call(
+            prompt="p", parser_fields={}, max_retries=3, prompt_version="v1", item_id="i1",
+        )
+    assert cache.calls == 1
+    assert (result.success, result.attempts, result.error_type) == (False, 2, "backend_contract")
+    assert "redraw" in result.error
 
 
 def test_a_corrupt_entry_stops_too():

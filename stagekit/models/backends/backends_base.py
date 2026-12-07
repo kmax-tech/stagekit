@@ -129,5 +129,15 @@ class LLMBackend(ABC):
         return value
 
     @abstractmethod
-    def generate(self, prompt: str) -> Answer:
-        pass
+    def generate(self, prompt: str, *, redraw: int = 0) -> Answer:
+        """One answer of the model to PROMPT.
+
+        Args:
+            prompt: The rendered prompt.
+            redraw: How many answers to this prompt the retry loop of one
+                item (``LLMBaseModel._execute_llm_call``) already got and
+                could not parse; 0 asks for the first answer. A
+                backend that stores answers must give another answer for
+                each number (labkit); one that asks the model on every call
+                does so anyway and ignores it.
+        """

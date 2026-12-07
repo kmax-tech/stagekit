@@ -127,7 +127,7 @@ class _ReverseCompletionBackend(FakeBackend):
         self._order_lock = Lock()
         self.finished: list[int] = []
 
-    def generate(self, prompt: str) -> Answer:
+    def generate(self, prompt: str, *, redraw: int = 0) -> Answer:
         """Answer with the task number, after every later task has answered.
 
         Raises:

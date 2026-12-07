@@ -120,10 +120,11 @@ class FakeBackend:
         self.name = name
         self.calls = 0
         self.prompts: list[str] = []
+        self.redraws: list[int] = []
         self._lock = Lock()
 
-    def generate(self, prompt: str) -> Answer:
-        """Return the next scripted answer.
+    def generate(self, prompt: str, *, redraw: int = 0) -> Answer:
+        """Return the next scripted answer; record the redraw number asked for.
 
         Raises:
             Exception: Whatever the script holds for this call, or *error*
@@ -133,6 +134,7 @@ class FakeBackend:
             step = self.script[self.calls] if self.calls < len(self.script) else None
             self.calls += 1
             self.prompts.append(prompt)
+            self.redraws.append(redraw)
         if isinstance(step, Exception):
             raise step
         if step is not None:

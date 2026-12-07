@@ -172,7 +172,7 @@ class VllmBackend(LLMBackend):
     # --------------------------------------------------
     # Backend API
     # --------------------------------------------------
-    def generate(self, prompt: str) -> Answer:
+    def generate(self, prompt: str, *, redraw: int = 0) -> Answer:
         """Send one prompt and return answer and reasoning trace, separated.
 
         Args:

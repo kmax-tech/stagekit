@@ -46,7 +46,7 @@ class OpenAIBackend(LLMBackend):
         # min(meta_cfg.max_workers, max_safe_workers).
         self.max_safe_workers = 300
 
-    def generate(self, prompt: str) -> Answer:
+    def generate(self, prompt: str, *, redraw: int = 0) -> Answer:
         """Send one prompt and return the answer.
 
         Returns:

@@ -205,9 +205,9 @@ class _RacingBackend(FakeBackend):
         self.model = model
         self.foreign_value = foreign_value
 
-    def generate(self, prompt: str) -> Answer:
+    def generate(self, prompt: str, *, redraw: int = 0) -> Answer:
         """Answer, but let the other thread write first."""
-        answer = super().generate(prompt)
+        answer = super().generate(prompt, redraw=redraw)
         key, _ = self.model._build_cache_key("fake", prompt, "binary", "v1", "ds")
         self.model.cache.get_or_set(
             key=key,

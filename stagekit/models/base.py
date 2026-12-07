@@ -298,7 +298,7 @@ class _ReplayBackend:
     def __init__(self, name: str) -> None:
         self.name = name
 
-    def generate(self, prompt: str):
+    def generate(self, prompt: str, *, redraw: int = 0):
         raise CacheMiss(
             f"replay: backend {self.name!r} was asked for an answer — a "
             f"replay calls no backend"
@@ -420,9 +420,17 @@ class LLMBaseModel(BaseModel, ABC):
         last_error_type = None
         attempts_made = 0
         fatal = False
+        # Answers so far that came back and did not parse. It numbers the
+        # answer asked for next (LLMBackend.generate, redraw); an attempt
+        # that brought no answer (transport error) does not advance it. A
+        # backend may refuse a redraw as a fatal error (labkit without
+        # `redraw`): the loop then ends below with that error's type.
+        unparsed_answers = 0
         for attempt in range(max_retries + 1):
             attempts_made = attempt + 1
-            ar = self._single_attempt(ctx, attempt)
+            ar = self._single_attempt(ctx, attempt, redraw=unparsed_answers)
+            if ar.error_type == "parse_failure":
+                unparsed_answers += 1
             if ar.raw:  # keep the most recent non-empty raw, with what belongs to it
                 last_raw, last_finish_reason, last_repair = ar.raw, ar.finish_reason, ar.repair
             # Message and type travel together: carrying them forward
@@ -746,12 +754,18 @@ class LLMBaseModel(BaseModel, ABC):
         return type(exc).__name__
 
     def _single_attempt(
-        self, ctx: _LLMCallContext, attempt: int,
+        self, ctx: _LLMCallContext, attempt: int, *, redraw: int,
     ) -> _AttemptResult:
-        """Execute one LLM call + parse + diagnostics + cache write."""
+        """Execute one LLM call + parse + diagnostics + cache write.
+
+        Args:
+            attempt: The attempt's index in the retry loop, for the diagnostic.
+            redraw: How many answers of this call did not parse before this
+                attempt; passed to the backend (``LLMBackend.generate``).
+        """
         try:
             self.llm_stats.record_llm_call()
-            answer = self.backend.generate(ctx.prompt)
+            answer = self.backend.generate(ctx.prompt, redraw=redraw)
             raw = answer.raw or ""
             thinking = answer.thinking or ""
             finish_reason = answer.finish_reason

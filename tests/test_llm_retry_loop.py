@@ -141,6 +141,31 @@ class TestRetryBehaviour:
         assert result.success is True
         assert result.value == {"text": "fine"}
 
+    def test_each_unreadable_answer_asks_for_the_next_redraw(self):
+        """A backend that stores answers (labkit) would hand the stored,
+        unreadable one back; the redraw number tells it to give another."""
+        backend = FakeBackend(script=[Answer(raw="a"), Answer(raw="b"), Answer(raw="c")])
+        model = HarnessModel(backend=backend, parser=FakeParser(script=["none", "none"]))
+
+        result = _call(model, max_retries=3)
+
+        assert backend.redraws == [0, 1, 2]
+        assert (result.success, result.attempts, result.raw_response) == (True, 3, "c")
+
+    def test_an_attempt_that_brought_no_answer_asks_for_the_same_redraw(self):
+        """The redraw counts answers the parser refused, not attempts: after
+        a transport error nothing is stored, and a later run that meets no
+        such error must find each answer under the number it asks for."""
+        backend = FakeBackend(script=[
+            ValueError("timeout"), Answer(raw="a"), ValueError("timeout"), Answer(raw="b"),
+        ])
+        model = HarnessModel(backend=backend, parser=FakeParser(script=["none"]))
+
+        result = _call(model, max_retries=5)
+
+        assert backend.redraws == [0, 0, 1, 1]
+        assert (result.success, result.attempts, result.raw_response) == (True, 4, "b")
+
     def test_retry_counter_counts_retries_not_attempts(self):
         """``retries`` lands in the per-stage stats file; off by one there is
         an off-by-one in every reported retry rate."""

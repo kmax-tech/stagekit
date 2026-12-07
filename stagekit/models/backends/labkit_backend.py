@@ -12,9 +12,21 @@ Without a binding, a call goes to the model uncached.
 Parsing stays in stagekit (``LLMBaseModel``): the cache holds raw answers,
 so a corrected parser applies to them at once. stagekit's own cache of
 parsed answers (``meta.enable_cache``) is the wrong second store here:
-building a model on this backend with it on raises ValueError. A retry after a parse failure reads the same
-stored answer again (labkit keys no attempt), so ``meta.max_retries=0``
-says what happens; labkit retries transport errors itself.
+building a model on this backend with it on raises ValueError.
+
+A retry after a parse failure (``meta.max_retries``) asks labkit for
+another answer to the same call: the number of answers that did not parse
+goes to ``Cache.complete`` as ``redraw``, and each redraw is stored under
+its own key. A continued run reads every stored redraw and asks the model
+only for the next one. ``redraw`` is passed from 1 on, so a first answer
+works with any labkit; a retry needs a labkit whose ``Cache.complete``
+takes ``redraw`` (after 0.119.0) and is refused as a
+``BackendContractError`` without it, since that labkit would hand back the
+stored answer; the retry loop stops there, and the item fails with error
+type ``backend_contract`` after two attempts, the refused one counted.
+``attempts`` in labkit's ``Cache.complete`` are its transport retries of
+one call, in stagekit's ``LLMCallResult`` the passes of the retry loop. Without a bound cache nothing is stored, and every call
+asks the model. labkit retries transport errors itself.
 
 The token cap is ``model.max_tokens``, sent as given; unset (None),
 labkit sends its own default (``labkit.run.llm.DEFAULT_MAX_TOKENS``, 512),
@@ -27,11 +39,17 @@ imported when a call is made.
 
 from __future__ import annotations
 
+import inspect
 import threading
 from contextlib import contextmanager
 from typing import TYPE_CHECKING, Generator
 
-from stagekit.models.backends.backends_base import FINISH_REASON_UNKNOWN, Answer, LLMBackend
+from stagekit.models.backends.backends_base import (
+    FINISH_REASON_UNKNOWN,
+    Answer,
+    BackendContractError,
+    LLMBackend,
+)
 from stagekit.models.backends.factory import register_backend
 from stagekit.models.llm_cache import CacheCorruptionError, CacheMiss
 
@@ -89,14 +107,22 @@ class LabkitBackend(LLMBackend):
         super().__init__(model_name, temperature)
         self.max_tokens = max_tokens
 
-    def generate(self, prompt: str) -> Answer:
+    def generate(self, prompt: str, *, redraw: int = 0) -> Answer:
         """One completion through the bound cache, or uncached without one.
+
+        Args:
+            redraw: How many answers to PROMPT did not parse before this
+                call; from 1 on it is passed to the bound cache, which
+                stores each redraw under its own key. Without a bound cache
+                the model is asked anew at any number.
 
         Raises:
             CacheMiss: A replay found no stored answer (labkit's CacheMiss,
                 re-raised as stagekit's so the run stops instead of
                 retrying).
             CacheCorruptionError: A stored entry is not one.
+            BackendContractError: A redraw is asked of a bound cache whose
+                ``complete`` takes no ``redraw`` (labkit up to 0.119.0).
         """
         from labkit.run import llm, llm_cache
 
@@ -106,9 +132,20 @@ class LabkitBackend(LLMBackend):
                 response = llm.complete_response(
                     self.model_name, prompt, temperature=self.temperature, max_tokens=self.max_tokens,
                 )
-            else:
+            elif redraw == 0:
                 response = cache.complete(
                     self.model_name, prompt, temperature=self.temperature, max_tokens=self.max_tokens,
+                ).response
+            else:
+                if "redraw" not in inspect.signature(cache.complete).parameters:
+                    raise BackendContractError(
+                        "the answer did not parse, and this labkit's Cache.complete takes no "
+                        "`redraw`: a retry would read the same stored answer again — install a "
+                        "labkit after 0.119.0, or set meta.max_retries=0"
+                    )
+                response = cache.complete(
+                    self.model_name, prompt, temperature=self.temperature, max_tokens=self.max_tokens,
+                    redraw=redraw,
                 ).response
         except llm_cache.CacheMiss as exc:
             raise CacheMiss(f"labkit replay: {exc}") from exc
