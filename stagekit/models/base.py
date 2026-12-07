@@ -444,10 +444,15 @@ class LLMBaseModel(BaseModel, ABC):
             if ar.error is not None or ar.error_type is not None:
                 last_error, last_error_type = ar.error, ar.error_type
             if ar.success:
+                # An empty answer that parsed has its own reason (a reasoning
+                # model stopped at the token limit inside its trace answers
+                # "" with "length"); last_finish_reason belongs to last_raw,
+                # the most recent non-empty answer.
                 return LLMCallResult(
                     value=ar.parsed, source=ar.source, success=True,
                     attempts=attempt + 1, raw_response=last_raw,
-                    finish_reason=last_finish_reason, repair=last_repair,
+                    finish_reason=last_finish_reason if ar.raw else ar.finish_reason,
+                    repair=last_repair,
                 )
             # Don't retry fatal (non-transient) errors
             if ar.error_type in _FATAL_ERROR_TYPES:

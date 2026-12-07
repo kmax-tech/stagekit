@@ -142,6 +142,19 @@ class TestRetryBehaviour:
         assert result.success is True
         assert result.value == {"text": "fine"}
 
+    def test_an_empty_answer_keeps_the_reason_the_model_stopped(self):
+        """A reasoning model whose token budget ends inside its trace answers
+        "" with finish_reason "length"; the reason must not be dropped with
+        the empty text (gpt-oss-20b through vLLM, 2026-12-07)."""
+        model = HarnessModel(backend=FakeBackend(answer=Answer(raw="", finish_reason="length")))
+        result = _call(model, max_retries=2)
+        assert result.success is True
+        assert result.finish_reason == "length"
+
+    def test_a_non_empty_answer_keeps_its_reason_too(self):
+        model = HarnessModel(backend=FakeBackend(answer=Answer(raw="fine", finish_reason="stop")))
+        assert _call(model, max_retries=2).finish_reason == "stop"
+
     def test_each_unreadable_answer_asks_for_the_next_redraw(self):
         """A backend that stores answers (labkit) would hand the stored,
         unreadable one back; the redraw number tells it to give another."""
