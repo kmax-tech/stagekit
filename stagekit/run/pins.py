@@ -9,7 +9,7 @@ artifact file. Consumers write ``preload_artifacts`` values as
 ``pin:<coordinate>``; the executor resolves the pin and reads the
 artifact from the run itself. Nothing is copied.
 
-Pinning is an explicit act after a run (``python -m scripts.pin``), not
+Pinning is an explicit act after a run (``python -m stagekit.run.pin``), not
 a side effect of every run: a re-run with another prompt must never
 swap a downstream input silently. A missing pin is an error that lists
 candidate runs — there is no "take the newest".
@@ -163,9 +163,24 @@ class Pin:
         return (project_root or paths.PROJECT_ROOT) / self.run_dir
 
 
+def _load_project_topics() -> None:
+    """Load the topics the project's config names (idempotent).
+
+    What a run offers for pinning is what the loaded topics declare; a
+    caller that pins without having composed a run config (the pin
+    command, a script) would otherwise see nothing.
+    """
+    from stagekit.run.topics import load_topics
+    from stagekit.run.utils import config_topics
+
+    load_topics(config_topics())
+
+
 def _publisher_fields() -> list[tuple[str, str, str]]:
     """(stage_type, artifact_key, filename) from the stages' `publishes`."""
     from stagekit.pipeline.registry import get_stage_fn
+
+    _load_project_topics()
 
     entries = []
     for stage_type in publisher_stage_types():
@@ -216,6 +231,7 @@ def pinnable_artifacts(run_dir: Path) -> dict[str, PinnedArtifact]:
                 file=str(path.relative_to(run_dir)), sha256=compute_file_hash(path),
             )
 
+    _load_project_topics()
     baseline_paths = {
         stage: path
         for stage in baseline_prediction_stages()
@@ -396,7 +412,7 @@ def resolve(coordinate: str, *, pins_path: Path | None = None) -> Pin:
     raise PinNotFoundError(
         f"No pin for '{coordinate}' in {pins_file(pins_path)}.\n"
         f"Candidate runs:\n  {hint}\n"
-        f"Pin one with: python -m scripts.pin <run_dir> {coordinate}"
+        f"Pin one with: python -m stagekit.run.pin <run_dir> {coordinate}"
     )
 
 
@@ -421,7 +437,7 @@ def load(pin: Pin, artifact_key: str, *, project_root: Path | None = None) -> An
     Raises:
         PinError: If the key is not pinned under this coordinate.
         FileNotFoundError: If the run or the file is gone — the pin is
-            broken (`python -m scripts.pin --list` shows it red).
+            broken (`python -m stagekit.run.pin --list` shows it red).
         ValueError: If the live hash differs from the pinned one.
     """
     from stagekit.stages.artifact_schemas import verify_recorded_hashes
@@ -437,7 +453,7 @@ def load(pin: Pin, artifact_key: str, *, project_root: Path | None = None) -> An
         {"artifact_hashes": {artifact_key: art.sha256}, "run_id": pin.run_id},
         {artifact_key: compute_file_hash(path)},
         context=f"Pinned artifact integrity check failed (pin '{pin.coordinate}')",
-        remedy="Re-pin the run if the change is intended: python -m scripts.pin <run_dir> <coordinate>",
+        remedy="Re-pin the run if the change is intended: python -m stagekit.run.pin <run_dir> <coordinate>",
     )
     # rows (.jsonl), a JSON document or text, as the run wrote it
     return ArtifactManager.read_artifact_file(path)
@@ -460,7 +476,7 @@ def check_preload(
     if pin is None:
         return [
             f"pipeline.preload_artifacts['{artifact_key}']: no pin for "
-            f"'{coordinate}' (pin a run: python -m scripts.pin <run_dir> {coordinate})"
+            f"'{coordinate}' (pin a run: python -m stagekit.run.pin <run_dir> {coordinate})"
         ]
     errors = []
     run_dir = pin.resolved_run_dir(project_root)
@@ -529,10 +545,14 @@ def build_pin(
 
     artifacts = pinnable_artifacts(run_dir)
     if not artifacts:
+        from stagekit.run.topics import loaded_topics
+
         raise PinError(
-            f"cannot pin: {run_dir} offers no pinnable artifact (publisher stages of the "
-            f"loaded topics: {list(publisher_stage_types())}; baseline stages: "
-            f"{list(baseline_prediction_stages())})"
+            f"cannot pin: {run_dir} offers no pinnable artifact (topics loaded: "
+            f"{', '.join(loaded_topics()) or 'none'}; their publisher stages: "
+            f"{list(publisher_stage_types())}; their baseline stages: "
+            f"{list(baseline_prediction_stages())}). A run's stages are found only when "
+            f"the project's config names their topic."
         )
 
     try:
