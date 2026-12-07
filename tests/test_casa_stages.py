@@ -25,7 +25,12 @@ from stagekit_casa.claims import (
     segment,
 )
 from stagekit_casa.estimate import CasaEstimateStage
-from stagekit_casa.intervene import CasaInterveneStage, join_given, negate_sentence
+from stagekit_casa.intervene import (
+    CasaInterveneStage,
+    join_given,
+    negate_sentence,
+    new_nonwords,
+)
 from stagekit_casa.score import (
     CasaScoreStage,
     combine_premises,
@@ -63,7 +68,9 @@ class _FakeCasaModel:
                 value = {"index": idx}
             elif template.name.startswith("casa_sample"):
                 if task["item_id"] in self.empty_sampling:
-                    value = {"contexts": []}
+                    out.append(LLMCallResult(value={"contexts": [], "response": ""}, success=True,
+                                             finish_reason="length"))
+                    continue
                 else:
                     value = {"contexts": [
                         f"world {i} where {task['neg_premise']}" for i in range(self.n_contexts)
@@ -80,15 +87,29 @@ class _FakeCasaModel:
         return out
 
 
+class _FakeVocab:
+    """Knows every word but the two the real negator once made up."""
+
+    class _Lexeme:
+        def __init__(self, is_oov):
+            self.is_oov = is_oov
+
+    def __getitem__(self, word):
+        return self._Lexeme(word in {"saided", "didwant"})
+
+
 class _FakeNegator:
     class spacy_model:
         meta = {"name": "core_web_fake", "version": "0.0"}
+        vocab = _FakeVocab()
 
     def negate_sentence(self, s):
         if s.startswith("UNCHANGED"):
             return s
         if s.startswith("RAISE"):
             raise ValueError("unsupported")
+        if s.startswith("You said"):
+            return "You saided you didwant to miss it."
         return "NOT " + s
 
 
@@ -301,7 +322,8 @@ class TestIntervene:
         result = _intervene(model, tmp_path, claims=claims)
         skipped = result.artifacts["casa_intervene.skipped"]
         assert {"id": "r1", "premise_index": 0, "reason": "negation_failed"} in skipped
-        assert {"id": "r3", "premise_index": 0, "reason": "no_contexts"} in skipped
+        assert {"id": "r3", "premise_index": 0, "reason": "no_contexts", "finish_reason": "length",
+                "sample_response": ""} in skipped
         units = result.artifacts["casa_intervene.units"]
         assert {(u["id"], u["premise_index"]) for u in units} == {("r1", 1)}
 
@@ -329,6 +351,49 @@ class TestIntervene:
                                   config_override={"n_contexts": 0})
         assert any("n_contexts" in e for e in CasaInterveneStage.check_stage_config(cfg, AppConfig()))
 
+    def test_a_negation_with_a_made_up_word_is_flagged_and_still_used(self, tmp_path, fake_negator):
+        claims = [{**CLAIMS[1], "premises": ["You said you didn't want to miss it"]}, CLAIMS[0]]
+        result = _intervene(_FakeCasaModel(), tmp_path, claims=claims)
+        assert result.artifacts["casa_intervene.flagged_negations"] == [{
+            "id": "r3", "premise_index": 0, "sentence": "You said you didn't want to miss it",
+            "negation": "You saided you didwant to miss it.", "nonwords": ["saided", "didwant"]}]
+        assert result.metrics["negation_flagged_stages"] == 1
+        assert result.metrics["negation_flagged_conclusions"] == 0
+        # flagged, not dropped: the published method uses the negation as it comes
+        assert len([u for u in result.artifacts["casa_intervene.units"] if u["id"] == "r3"]) == 3
+
+    def test_a_flagged_conclusion_has_no_premise_index(self, tmp_path, fake_negator):
+        claims = [{**CLAIMS[1], "conclusion": "You said you didn't want to miss it"}]
+        result = _intervene(_FakeCasaModel(), tmp_path, claims=claims)
+        assert [(f["id"], f["premise_index"]) for f in result.artifacts["casa_intervene.flagged_negations"]] == \
+            [("r3", None)]
+        assert result.metrics["negation_flagged_conclusions"] == 1
+        assert result.metrics["negation_flagged_stages"] == 0
+
+    def test_no_flag_without_a_made_up_word(self, tmp_path, fake_negator):
+        result = _intervene(_FakeCasaModel(), tmp_path)
+        assert result.artifacts["casa_intervene.flagged_negations"] == []
+
+
+class TestNewNonwords:
+    WORDS = frozenset(["you", "said", "did", "didn", "didn't", "want", "to", "miss", "it", "he", "twice", "so", "must", "be", "good", "s", "too", "early", "does", "doesn"])
+    KNOWN = staticmethod(lambda word: word in TestNewNonwords.WORDS)
+
+    def test_words_the_negation_adds_that_are_no_words(self):
+        assert new_nonwords("You said you didn't want to miss it",
+                            "You saided you didwant to miss it.", self.KNOWN) == ["saided", "didwant"]
+
+    def test_a_word_already_in_the_sentence_is_not_the_negators(self):
+        assert new_nonwords("He saided it twice", "He didn't saided it twice.", self.KNOWN) == []
+
+    def test_contractions_the_vocabulary_lacks_are_words(self):
+        assert new_nonwords("So it must be good", "So it mustn't be good.", self.KNOWN) == []
+
+    def test_a_form_glued_to_its_neighbour_is_flagged(self):
+        assert new_nonwords("It\u2019s too early", "Itdoesn't \u2019s too early.", self.KNOWN) == ["itdoesn't"]
+
+
+class TestInterveneParsers:
     def test_the_published_parsers_are_the_default(self, tmp_path, fake_negator):
         model = _FakeCasaModel()
         _intervene(model, tmp_path)

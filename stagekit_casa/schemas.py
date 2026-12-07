@@ -21,6 +21,15 @@ CASA_SKIPPED: dict = {
     "item_schema": {"required_keys": ["id", "reason"]},
 }
 
+CASA_FLAGGED_NEGATIONS: dict = {
+    "type": "list",
+    "allow_empty": True,
+    "item_schema": {
+        "required_keys": ["id", "premise_index", "sentence", "negation", "nonwords"],
+        "key_types": {"nonwords": list},
+    },
+}
+
 CASA_UNITS: dict = {
     "type": "list",
     "item_schema": {

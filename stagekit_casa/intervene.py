@@ -24,13 +24,14 @@ the item carries ``neg_conclusion_unchanged``.
 import importlib.metadata
 import logging
 import re
+from collections.abc import Callable
 
 from stagekit.config.classes import AppConfig, PipelineStageConfig
 from stagekit.models.base import LLMCallResult
 from stagekit.pipeline.registry import register_stage
 from stagekit.stages.base import LLMWorkflowStage, StageContext, StageResult
 from stagekit_casa.checks import count_reasons, failure_of, skip_metrics
-from stagekit_casa.schemas import CASA_SKIPPED, CASA_UNITS
+from stagekit_casa.schemas import CASA_FLAGGED_NEGATIONS, CASA_SKIPPED, CASA_UNITS
 
 logger = logging.getLogger(__name__)
 
@@ -104,6 +105,46 @@ def negate_sentence(negator, sentence: str) -> tuple[str | None, bool]:
     return negated, negated == closed
 
 
+_WORD = re.compile(r"[a-z]+(?:'[a-z]+)?")
+#: Negated forms that are words although the spaCy vocabulary of the proof
+#: run (en_core_web_md 3.8.0) does not list them ("mustn't" was reported as
+#: unknown on 47 claims of BIG-bench-LFD, 2026-12-07).
+KNOWN_NEGATED_FORMS = frozenset({"mustn't", "shan't", "oughtn't", "needn't", "mightn't", "daren't"})
+
+
+def new_nonwords(sentence: str, negation: str, is_known: Callable[[str], bool]) -> list[str]:
+    """The words a negation adds to its sentence that are no words.
+
+    The rule-based negator builds verb forms that do not exist ("You
+    saided you didwant to miss it.") and glues its auxiliary to the word
+    before a typographic apostrophe ("Itdoesn't ’s too early."). This
+    finds those two kinds. It is a list of suspects, not a check of the
+    negation: a negation of real words with the wrong meaning passes.
+
+    Args:
+        sentence: The sentence as it went into the negator.
+        negation: What the negator returned.
+        is_known: Whether a lower-cased word, or its part before an
+            apostrophe, is in the vocabulary.
+
+    Returns:
+        The lower-cased words of *negation* that are not in *sentence*,
+        not in ``KNOWN_NEGATED_FORMS`` and unknown to *is_known*, in order.
+    """
+    given = set(_WORD.findall(sentence.lower()))
+    return [
+        word for word in _WORD.findall(negation.lower())
+        if word not in given and word not in KNOWN_NEGATED_FORMS
+        and not is_known(word) and not is_known(word.split("'")[0])
+    ]
+
+
+def vocabulary_of(negator) -> Callable[[str], bool]:
+    """Whether a word is in the vocabulary of the negator's spaCy model."""
+    vocab = negator.spacy_model.vocab
+    return lambda word: not vocab[word].is_oov
+
+
 @register_stage("casa_intervene")
 class CasaInterveneStage(LLMWorkflowStage):
     """Negate, sample n contexts per premise (Table 7), revise each (Table 8).
@@ -134,6 +175,12 @@ class CasaInterveneStage(LLMWorkflowStage):
             units that remain; one with none left falls under
             ``casa_score``'s ``missing_premise`` rule.
 
+    ``negation_flagged_stages`` and ``negation_flagged_conclusions`` count
+    negations in which the negator made up a word (``new_nonwords``); the
+    sentences stand in the artifact ``flagged_negations``. They are used
+    as they come, as in the published method: the count says on how many
+    premises the measurement rests on a broken sentence, at least.
+
     Artifacts: ``units`` (one per (item, premise, context), each carrying the
     raw sampling response of its stage — the diff against another run needs
     the bytes, not only the parsed contexts) and ``skipped``
@@ -144,9 +191,10 @@ class CasaInterveneStage(LLMWorkflowStage):
 
     requires_data = False
     _upstream_field = "claims"
-    provides_artifacts = ["units", "skipped"]
+    provides_artifacts = ["units", "skipped", "flagged_negations"]
     publishes = {"units": "casa_units.json"}
-    artifact_schemas = {"units": CASA_UNITS, "skipped": CASA_SKIPPED}
+    artifact_schemas = {"units": CASA_UNITS, "skipped": CASA_SKIPPED,
+                        "flagged_negations": CASA_FLAGGED_NEGATIONS}
     uses_prompts = ["casa_sample_single", "casa_sample_multi", "casa_revise"]
     uses_parsers = ["casa_context_lines", "casa_revision"]
     parser_config_keys = ["context_parser", "revision_parser"]
@@ -174,6 +222,8 @@ class CasaInterveneStage(LLMWorkflowStage):
 
         negator = _load_negator()
         negator_id = negator_version(negator)
+        is_known = vocabulary_of(negator)
+        flagged: list[dict] = []  # negations with a made-up word: recorded, counted, used as they are
 
         # 1 — negation, then one sampling task per (item, premise)
         skipped: list[dict] = []
@@ -187,6 +237,10 @@ class CasaInterveneStage(LLMWorkflowStage):
                                 "reason": "negation_failed"})
                 continue
             n_conclusions_unchanged += conclusion_unchanged
+            nonwords = new_nonwords(entry["conclusion"], neg_conclusion, is_known)
+            if nonwords:
+                flagged.append({"id": entry["id"], "premise_index": None, "sentence": entry["conclusion"],
+                                "negation": neg_conclusion, "nonwords": nonwords})
             premises = entry["premises"]
             for j, premise in enumerate(premises):
                 neg_premise, unchanged = negate_sentence(negator, premise)
@@ -195,6 +249,10 @@ class CasaInterveneStage(LLMWorkflowStage):
                                     "reason": "negation_failed"})
                     continue
                 n_unchanged += unchanged
+                nonwords = new_nonwords(premise, neg_premise, is_known)
+                if nonwords:
+                    flagged.append({"id": entry["id"], "premise_index": j, "sentence": premise,
+                                    "negation": neg_premise, "nonwords": nonwords})
                 given = [entry["given_context"]] if entry.get("given_context") else []
                 others = join_given([*given, *(p for k, p in enumerate(premises) if k != j)])
                 fields = {
@@ -236,8 +294,10 @@ class CasaInterveneStage(LLMWorkflowStage):
                     continue
                 contexts = r.value.get("contexts") or []
                 if not contexts:
+                    # finish_reason "length" with an empty answer: the budget ended in the trace
                     skipped.append({"id": meta["id"], "premise_index": meta["premise_index"],
-                                    "reason": "no_contexts"})
+                                    "reason": "no_contexts", "finish_reason": r.finish_reason,
+                                    "sample_response": r.value.get("response", "")})
                     continue
                 stages_with_contexts.append(({**meta, "sample_response": r.value.get("response", "")}, contexts))
 
@@ -288,12 +348,15 @@ class CasaInterveneStage(LLMWorkflowStage):
             "n_contexts": n_contexts,
             "negation_unchanged_stages": n_unchanged,
             "negation_unchanged_conclusions": n_conclusions_unchanged,
+            "negation_flagged_stages": sum(f["premise_index"] is not None for f in flagged),
+            "negation_flagged_conclusions": sum(f["premise_index"] is None for f in flagged),
             "negator": negator_id,
             **skip_metrics(skipped),
             **LLMCallResult.summarize(all_results),
         }
         return StageResult(
             metrics=metrics,
-            artifacts={f"{stage_name}.units": units, f"{stage_name}.skipped": skipped},
+            artifacts={f"{stage_name}.units": units, f"{stage_name}.skipped": skipped,
+                       f"{stage_name}.flagged_negations": flagged},
             data=data,
         )
