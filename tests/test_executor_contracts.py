@@ -116,3 +116,36 @@ class TestUpstreamArtifact:
         with pytest.raises(ValueError, match="exactly one dependency"):
             Reader().resolve_upstream_artifact(
                 self._ctx(deps, {"producer.rows": [1], "other.rows": [2]}))
+
+
+class NeedsModel(PipelineStage):
+    requires_model = True
+
+
+class TestModelForStage:
+    """Only a stage that declares it needs a model gets one loaded and recorded."""
+
+    def _executor(self, monkeypatch, loaded):
+        from stagekit.config.classes import ModelConfig
+
+        monkeypatch.setattr(executor_module, "get_stage_fn",
+                            lambda stage_type: {**STAGES, "needs_model": NeedsModel}[stage_type])
+        monkeypatch.setattr(executor_module, "load_model",
+                            lambda model_cfg, llm_task_cfg, meta: loaded.append(model_cfg) or "MODEL")
+        return SimpleNamespace(
+            cfg=AppConfig(), global_llm_task_cfg=None,
+            global_model_cfg=ModelConfig(model_name="some-model", model_type="llm", backend="vllm"),
+        )
+
+    def test_a_stage_without_model_need_loads_and_records_none(self, monkeypatch):
+        loaded: list = []
+        ex = self._executor(monkeypatch, loaded)
+        assert PipelineExecutor.get_model_for_stage(ex, _stage("producer", "producer")) == (None, None, None)
+        assert loaded == []
+
+    def test_a_stage_that_needs_a_model_gets_the_global_one(self, monkeypatch):
+        loaded: list = []
+        ex = self._executor(monkeypatch, loaded)
+        model, model_cfg, _ = PipelineExecutor.get_model_for_stage(ex, _stage("judge", "needs_model"))
+        assert model == "MODEL" and model_cfg.model_name == "some-model"
+        assert len(loaded) == 1

@@ -416,13 +416,22 @@ class PipelineExecutor:
         Returns (model, model_cfg, llm_task_cfg).  All three are None when
         the stage runs without a model.
 
-        Resolution order:
+        A stage whose class does not declare ``requires_model`` gets none,
+        whatever the config holds: nothing is loaded for it, and its entry
+        in the run's model usage names no model. (Table rows take the
+        model from the run config, the run index from a stage that has
+        one, so neither depends on that entry.)
+
+        Resolution order for a stage that needs a model:
           1. Stage-level model + llm_task override (both set)
           2. Stage-level model override + global llm_task
           3. Global model + stage-level llm_task override
           4. Global model + global llm_task (if global model_type is set)
           5. (None, None, None) — stage runs without a model
         """
+        if not get_stage_fn(resolve_stage_type(stage_cfg)).requires_model:
+            return None, None, None
+
         stage_model_cfg = stage_cfg.model_cfg
         stage_llm_task_cfg = stage_cfg.llm_task_cfg
 
