@@ -120,9 +120,10 @@ def clean_revision(response: str) -> str:
 _MD_HEADING = re.compile(r"^#{1,6}\s")
 _MD_RULE = re.compile(r"^(-{3,}|\*{3,}|_{3,})$")
 _MD_LIST_ITEM = re.compile(r"^([\-\*•]|\(?\d+[\.\)])\s")
-# A line that is nothing but a short bold label ("**Context 1: Urgency**");
-# a whole paragraph set in bold is text.
-_BARE_BOLD_LABEL = re.compile(r"\*\*[^*]{1,60}\*\*:?")
+# A line that is nothing but a short bold label ("**Context 1: Urgency**").
+# A whole paragraph set in bold is text, and so is a bold sentence: a label
+# does not end in ".", "!" or "?".
+_BARE_BOLD_LABEL = re.compile(r"\*\*[^*]{0,59}[^*.!?]\*\*:?")
 # The one heading a revision may open with: "# Revised Text", "## Revised version:".
 _REVISION_HEADING = re.compile(r"^#{1,6}\s*revised\s+(text|version)\s*:?$", re.IGNORECASE)
 # A remark of the model about its revision, opening a paragraph after the

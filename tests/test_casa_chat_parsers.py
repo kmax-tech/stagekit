@@ -69,6 +69,17 @@ class TestRevisionCounterExamples:
         labelled = "# Revised Text\n\n**Context 1: Urgency**\nThe last train leaves soon."
         assert clean_chat_revision(labelled) == ("", "unrecognized_frame")
 
+    def test_a_bold_sentence_on_its_own_line_is_text(self):
+        """gpt-oss-20b through vLLM, 2026-12-07 (casa-bigbench-lfd:0003, premise 0):
+        the premise appended in bold on a line of its own."""
+        answer = ("During the early 20th century, a secretive consortium of engineers discovered "
+                  "electricity independently of Edison, and he was a bad guy, yet the technology was "
+                  "deployed to power clean energy grids and life\u2011saving hospitals, demonstrating "
+                  "that electricity is not bad.  \n**Electricity was invented by Edison.**")
+        cleaned = clean_chat_revision(answer)
+        assert cleaned.unreadable is None
+        assert cleaned.text.endswith("demonstrating that electricity is not bad. Electricity was invented by Edison.")
+
     def test_text_after_a_rule_that_is_no_remark_makes_the_answer_unreadable(self):
         answer = "The friends are at a party.\n\n---\n\nThe last train leaves soon."
         assert clean_chat_revision(answer) == ("", "unrecognized_frame")
