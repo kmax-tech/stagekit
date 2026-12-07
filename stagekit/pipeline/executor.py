@@ -316,6 +316,18 @@ class PipelineExecutor:
                         f"Available: {sorted(available) if available else '(none)'}"
                     )
 
+            # Config-named artifacts (artifact_config_keys): each must be
+            # provided by an earlier stage or a preload.
+            override = stage_cfg.config_override or {}
+            for config_key in stage_cls.artifact_config_keys:
+                named = override.get(config_key)
+                if named is not None and named not in available:
+                    raise ValueError(
+                        f"Stage '{stage_name}': {config_key}={named!r} is provided by no "
+                        f"earlier stage and no preload. "
+                        f"Available: {sorted(available) if available else '(none)'}"
+                    )
+
             # Register what this stage provides
             for field in instance.get_provides_artifacts(stage_cfg, cfg=self.cfg):
                 available.add(f"{stage_name}.{field}")
@@ -336,22 +348,22 @@ class PipelineExecutor:
             for prompt_key in [*stage_cls.uses_prompts, *stage_cls.configured_prompts(override)]:
                 try:
                     PROMPT_REGISTRY.get(prompt_key)
-                except KeyError:
+                except ValueError as exc:  # the registry's "Unknown prompt"
                     raise ValueError(
                         f"Stage '{stage_name}' ({stage_type}) declares "
                         f"uses_prompts=[..., '{prompt_key}', ...] but "
                         f"'{prompt_key}' is not in PROMPT_REGISTRY"
-                    )
+                    ) from exc
 
             for parser_key in [*stage_cls.uses_parsers, *stage_cls.configured_parsers(override)]:
                 try:
                     PARSER_REGISTRY.get(parser_key)
-                except KeyError:
+                except ValueError as exc:  # the registry's "Unknown parser"
                     raise ValueError(
                         f"Stage '{stage_name}' ({stage_type}) declares "
                         f"uses_parsers=[..., '{parser_key}', ...] but "
                         f"'{parser_key}' is not in PARSER_REGISTRY"
-                    )
+                    ) from exc
 
     # ==================================================================
     # DAG build

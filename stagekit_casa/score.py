@@ -266,6 +266,7 @@ class CasaScoreStage(PipelineStage):
             received a verdict.
     """
 
+    artifact_config_keys = ["claims_artifact", "units_artifact", "scores_artifact"]
     requires_data = True
     provides_artifacts = ["predictions", "casa_scores", "skipped"]
     publishes = {"casa_scores": "casa_scores.json"}

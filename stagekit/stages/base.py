@@ -121,6 +121,11 @@ class PipelineStage:
     # snapshot, preflight — so the YAML that chooses a template also
     # declares it (``configured_prompts``, ``configured_parsers``).
     prompt_config_keys: ClassVar[list[str]] = []
+    # config_override keys whose value names an artifact as
+    # "<stage name>.<field>" (e.g. units_artifact: casa_intervene.units).
+    # The executor checks before the run that an earlier stage or a preload
+    # provides each named artifact, so a typo does not fail mid-run.
+    artifact_config_keys: ClassVar[list[str]] = []
     parser_config_keys: ClassVar[list[str]] = []
     # Artifacts (field names, as in provides_artifacts) that are lists of
     # records, written one record per line as <stage>__dot__<field>.jsonl —

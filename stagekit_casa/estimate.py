@@ -33,6 +33,7 @@ class CasaEstimateStage(PipelineStage):
         batch_size:     Pairs per forward pass (default 16).
     """
 
+    artifact_config_keys = ["units_artifact"]
     requires_data = False
     provides_artifacts = ["unit_scores"]
     artifact_schemas = {"unit_scores": CASA_UNIT_SCORES}
