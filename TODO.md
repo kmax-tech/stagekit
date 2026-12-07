@@ -51,6 +51,17 @@ CASA (Liu, Feng & Chang, NAACL 2024: Suffizienz eines Arguments über kontrafakt
 5. **Version für das Paper-Labor.** Das Labor pinnt stagekit per Tag (`v0.2.0`, noch nicht gesetzt). Der Tag muss diese Commits enthalten; `pyproject.toml` steht noch auf `0.1.0`.
 6. **Umgebungen mit editierbarem stagekit** finden das neue Paket erst nach `pip install -e <pfad zu stagekit> --no-deps` (in der pyenv-Umgebung `argument-fallacies` von fallacy-detection am 7.12. gemacht).
 
+### Der Verneiner erzeugt Nicht-Wörter (7.12., ausgezählt, nicht behoben)
+
+Der regelbasierte Verneiner (`negate` 1.1.6) macht aus „You said you didn't want to miss the last train“ den Satz „You saided you didwant to miss the last train.“ gpt-oss-20b lieferte darauf zweimal eine leere Antwort nach 3 444 und 3 613 Wörtern Denkspur; die anderen Modelle antworteten auf den kaputten Satz. Der Zähler `stages_negation_unchanged` greift nicht, weil der Satz verändert ist. Auszählung ohne Modell über alle Textstücke der beiden CASA-Datensätze (Zerlegung `segment`, Nicht-Wort = neues Wort, das das spaCy-Modell nicht kennt; geprüft an „saided“/„didwant“ als bekanntem Fall):
+
+| Datensatz         | Argumente | Textstücke | unverändert | mit Nicht-Wort | Argumente mit Nicht-Wort | „must“ → „mustn't“ |
+|-------------------|-----------|------------|-------------|----------------|--------------------------|--------------------|
+| casa-bigbench-lfd | 200       | 438        | 6           | 3              | 3                        | 47 Stücke          |
+| casa-climate      | 106       | 516        | 128         | 12             | 8                        | 1 Stück            |
+
+Muster: Verb nach „said“ („saided“, „doeslike“, „dohave“), typografischer Apostroph („It’s“ → „Itdoesn't ’s“, „There’s“ → „Theredoesn't ’s“). „So it must be good“ wird zu „So it mustn't be good“: ein Wort, aber ein Verbot statt der Verneinung einer Folgerung; ob das die Messung stört, ist nicht untersucht. Offen: eine Kennzahl für Verneinungen mit Nicht-Wort in `casa_intervene`/`casa_score` (zählt, ändert nichts am Verfahren); der Verneiner selbst bleibt, solange CASA als veröffentlichtes Vergleichsverfahren läuft.
+
 ### Nebenfund
 
 - ~~`stagekit/run/pins.py` nennt Stufennamen von Themen im Kern~~ — behoben am 7.12. (`89633a0`): Jedes Thema nennt seine Stufen, deren Ergebnisse ein anderer Lauf übernehmen darf, selbst (`PUBLISHER_STAGE_TYPES` am Themenmodul); mit `stagekit_casa` allein lassen sich die beiden CASA-Ergebnisse festhalten. fallacy-detection nennt seine sieben (dort `7269fffe`), `scripts.pin --list` zeigt 44 Einträge, keiner defekt.
