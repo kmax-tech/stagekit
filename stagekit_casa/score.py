@@ -313,9 +313,9 @@ class CasaScoreStage(PipelineStage):
         rule = co.get("premise_rule", DEFAULT_PREMISE_RULE)
         missing_premise = co.get("missing_premise", DEFAULT_MISSING_PREMISE)
 
-        claims = self._artifact(ctx, co["claims_artifact"], stage_name)
-        units = self._artifact(ctx, co["units_artifact"], stage_name)
-        unit_scores = self._artifact(ctx, co["scores_artifact"], stage_name)
+        claims = self.artifact(ctx, co["claims_artifact"])
+        units = self.artifact(ctx, co["units_artifact"])
+        unit_scores = self.artifact(ctx, co["scores_artifact"])
 
         scores_by_key = {
             (s["id"], s["premise_index"], s["unit_index"]): s["nli"] for s in unit_scores
@@ -369,7 +369,9 @@ class CasaScoreStage(PipelineStage):
             predictions.append({"id": c["id"], "type": {"fallacy_status": VERDICT_TO_STATUS[verdict]}})
 
         if claims and not items:
-            raise RuntimeError(f"{stage_name}: no item received a verdict")
+            raise RuntimeError(
+                f"{stage_name}: no item received a verdict ({count_reasons(skipped)}) — nothing to measure"
+            )
 
         write_stories(
             claims, units, scores_by_key, items, ctx.stage_dir / "stories.md",
@@ -397,15 +399,6 @@ class CasaScoreStage(PipelineStage):
                        f"{stage_name}.skipped": skipped},
             data=data,
         )
-
-    @staticmethod
-    def _artifact(ctx: StageContext, key: str, stage_name: str):
-        value = ctx.artifacts.get(key)
-        if value is None:
-            raise RuntimeError(
-                f"{stage_name}: artifact '{key}' not found (available: {sorted(ctx.artifacts)})"
-            )
-        return value
 
     @staticmethod
     def _all_items_metrics(data: list[dict], predictions: list[dict]) -> dict:

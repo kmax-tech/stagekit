@@ -387,6 +387,7 @@ class PipelineStage:
 
         Raises:
             ValueError: If the stage does not have exactly one dependency.
+            RuntimeError: If the run holds no such artifact (``artifact``).
         """
         deps = ctx.stage_cfg.depends_on or []
         if len(deps) != 1:
@@ -394,7 +395,20 @@ class PipelineStage:
                 f"stage '{ctx.stage_cfg.name}': _upstream_field='{self._upstream_field}' needs "
                 f"exactly one dependency, got {list(deps)}"
             )
-        key = f"{deps[0]}.{self._upstream_field}"
+        return self.artifact(ctx, f"{deps[0]}.{self._upstream_field}")
+
+    @staticmethod
+    def artifact(ctx: StageContext, key: str) -> Any:
+        """The artifact *key* (``"<stage name>.<field>"``) of this run.
+
+        Raises:
+            RuntimeError: If the run holds no such artifact; the message
+                names the reading stage, the key and the keys there are.
+        """
+        if key not in ctx.artifacts:
+            raise RuntimeError(
+                f"{ctx.stage_cfg.name}: artifact '{key}' not found (available: {sorted(ctx.artifacts)})"
+            )
         return ctx.artifacts[key]
 
     # ------------------------------------------------------------------
@@ -518,26 +532,6 @@ def join_by_id(
 # ------------------------------------------------------------------
 # Shared helpers for LLM-based stages
 # ------------------------------------------------------------------
-
-def build_llm_tasks(parser, data, dataset_id: str) -> tuple[list[dict], list]:
-    """Extract fields from records and build LLM task dicts.
-
-    Returns (tasks, record_ids) where each task has parser fields,
-    item_id, and dataset_id ready for run_llm_call / run_llm_tasks.
-    """
-    tasks = []
-    record_ids = []
-    for record in data:
-        fields = parser.extract_fields_from_record(record)
-        item_id = record.get("id")
-        record_ids.append(item_id)
-        tasks.append({
-            **fields,
-            "item_id": str(item_id) if item_id is not None else None,
-            "dataset_id": dataset_id,
-        })
-    return tasks, record_ids
-
 
 def run_llm_batched(model, tasks: list[dict], *, batch_size: int, desc: str) -> list:
     """Run LLM tasks in batches, returning a flat list of LLMCallResult."""

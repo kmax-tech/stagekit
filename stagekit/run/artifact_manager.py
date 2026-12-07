@@ -1,9 +1,8 @@
 # stagekit/run/artifact_manager.py
-import json
 from pathlib import Path
 from typing import Any
 
-from stagekit.utils.serialization import load_json, load_json_safe, save_json, save_jsonl
+from stagekit.utils.serialization import load_json, load_json_safe, load_jsonl, save_json, save_jsonl
 
 
 STAGE_OUTPUTS_DIRNAME = "stage_outputs"
@@ -123,12 +122,11 @@ class ArtifactManager:
     def read_artifact_file(path: Path) -> Any:
         """The artifact in *path*: a list of records for ``.jsonl``, the JSON value
         for ``.json``, the text otherwise."""
-        text = path.read_text(encoding="utf-8")
         if path.suffix == ".jsonl":
-            return [json.loads(line) for line in text.splitlines() if line]
+            return load_jsonl(path)
         if path.suffix == ".json":
-            return json.loads(text)
-        return text
+            return load_json(path)
+        return path.read_text(encoding="utf-8")
 
     def resolve_artifact_path(self, stage_name: str, artifact_key: str) -> Path | None:
         """Return the on-disk path for an artifact by its logical key, or None."""

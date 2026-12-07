@@ -56,3 +56,10 @@ def test_a_pinned_row_artifact_loads_as_its_records(tmp_path):
     pin = pins.Pin(coordinate="rate/toy", run_dir=str(run), run_id="run-1", repro_hash="h",
                    artifacts={"rate.answers": pins.PinnedArtifact(file=file, sha256=compute_file_hash(run / file))})
     assert pins.load(pin, "rate.answers") == ROWS
+
+
+def test_a_broken_line_in_a_stored_row_artifact_is_named_by_its_number(tmp_path):
+    path = tmp_path / "rate__dot__answers.jsonl"
+    path.write_text('{"id": 1}\n{"id": \n', encoding="utf-8")
+    with pytest.raises(ValueError, match=r"line 2 in .*rate__dot__answers\.jsonl"):
+        ArtifactManager.read_artifact_file(path)

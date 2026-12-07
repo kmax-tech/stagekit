@@ -1,6 +1,5 @@
 # stagekit/run/manager.py
 from __future__ import annotations
-import json
 import logging
 import sys
 import threading
@@ -10,12 +9,12 @@ from pathlib import Path
 
 from stagekit.analysis.repro_hash import instrument_snapshot, repro_hash_from_dict
 from stagekit.config.classes import AppConfig
-from stagekit.run.artifact_manager import ArtifactManager
+from stagekit.run.artifact_manager import STAGE_OUTPUTS_DIRNAME, ArtifactManager
 from stagekit.run.context import RunContext
 from stagekit.run.tracker import RunTracker
 from stagekit.pipeline.data_store import PipelineDataStore
 from stagekit.utils.parse_diagnostics import select_parse_diagnostics
-from stagekit.utils.serialization import save_json, save_yaml, normalize_config
+from stagekit.utils.serialization import save_json, save_jsonl, save_yaml, normalize_config
 
 logger = logging.getLogger(__name__)
 
@@ -357,9 +356,7 @@ class RunManager:
 
         path = diag_dir / f"{stage_name}.jsonl"
 
-        with open(path, "w", encoding="utf-8") as f:
-            for d in parse_diagnostics:
-                f.write(json.dumps(asdict(d), ensure_ascii=False) + "\n")
+        save_jsonl([asdict(d) for d in parse_diagnostics], path, sidecar_hash=False)
 
         if self.tracker:
             self.tracker.log_artifact(path, artifact_path="diagnostics/parse")
@@ -397,8 +394,8 @@ class RunManager:
                 manifest["paths"][key] = filename
 
         # Optional directories
-        if (self.run_dir / "stage_outputs").exists():
-            manifest["paths"]["stage_outputs_dir"] = "stage_outputs"
+        if (self.run_dir / STAGE_OUTPUTS_DIRNAME).exists():
+            manifest["paths"]["stage_outputs_dir"] = STAGE_OUTPUTS_DIRNAME
 
         # Write manifest
         manifest_path = self.run_dir / "run_manifest.json"
@@ -413,7 +410,7 @@ class RunManager:
         artifacts produced by this run (part of the run ledger)."""
         from stagekit.utils.serialization import compute_file_hash, load_json
 
-        stage_outputs_dir = self.run_dir / "stage_outputs"
+        stage_outputs_dir = self.run_dir / STAGE_OUTPUTS_DIRNAME
         if not stage_outputs_dir.is_dir():
             return
 

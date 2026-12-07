@@ -146,3 +146,35 @@ def test_schema_conforms(name):
 def test_the_conformance_check_finds_a_breach():
     """Probe: the stage check reports a name it cannot resolve, so the empty lists above mean something."""
     assert conformance.check_stage("casa_no_such_stage") != []
+
+
+# ── the lists kept by hand agree in both directions ──
+
+def _decorated_names(decorator: str) -> set[str]:
+    """Names passed to ``@<decorator>("name")`` anywhere in the topic's source."""
+    names = set()
+    for path in (ROOT / "stagekit_casa").glob("*.py"):
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            for dec in getattr(node, "decorator_list", []):
+                if isinstance(dec, ast.Call) and getattr(dec.func, "id", None) == decorator:
+                    names.add(dec.args[0].value)
+    return names
+
+
+def test_every_name_the_modules_register_is_in_the_topics_map():
+    """A stage registered in a module but missing from REGISTRATIONS is only
+    there when another name happened to import its module first."""
+    from stagekit_casa.prompts import CASA_PROMPTS
+
+    assert _decorated_names("register_stage") == set(stagekit_casa.REGISTRATIONS["stage"])
+    assert _decorated_names("register_parser") == set(stagekit_casa.REGISTRATIONS["parser"])
+    assert set(CASA_PROMPTS) == set(stagekit_casa.REGISTRATIONS["prompt"])
+    assert set(schemas.PRELOAD_FIELDS) == set(stagekit_casa.REGISTRATIONS["artifact schema"])
+
+
+def test_every_stage_that_publishes_is_named_as_a_publisher():
+    """A stage with ``publishes`` outside PUBLISHER_STAGE_TYPES could not be pinned, without a word."""
+    from stagekit.pipeline.registry import get_stage_fn
+
+    publishing = {name for name in stagekit_casa.REGISTRATIONS["stage"] if get_stage_fn(name).publishes}
+    assert publishing == set(stagekit_casa.PUBLISHER_STAGE_TYPES)

@@ -137,3 +137,18 @@ def test_save_json_handles_complex_types(tmp_path):
     assert loaded["np_int"] == 5
     assert loaded["np_arr"] == [1.0, 2.0]
 
+
+
+def test_a_yaml_write_that_fails_leaves_the_old_file(tmp_path):
+    """config_used.yaml and pins.yaml are written whole or not at all."""
+    import pytest
+    import yaml
+
+    from stagekit.utils.serialization import save_yaml
+
+    path = tmp_path / "config_used.yaml"
+    save_yaml({"repro_hash": "v3-abc"}, path)
+    with pytest.raises(yaml.YAMLError):
+        save_yaml({"x": object()}, path)
+    assert yaml.safe_load(path.read_text(encoding="utf-8")) == {"repro_hash": "v3-abc"}
+    assert [p.name for p in tmp_path.iterdir()] == ["config_used.yaml"]

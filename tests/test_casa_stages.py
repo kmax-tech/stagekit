@@ -791,3 +791,13 @@ class TestInterveneWithGivenContext:
         assert [n for n, _ in model.calls] == ["casa_sample_single", "casa_sample_multi", "casa_revise"]
         assert dict(model.calls)["casa_sample_multi"][0]["other_premises"] == "p two"
         assert all("given_context" not in u for u in result.artifacts["casa_intervene.units"])
+
+
+def test_skip_metrics_count_the_skips_and_their_reasons():
+    from stagekit_casa.checks import skip_metrics
+
+    skipped = [{"id": 1, "reason": "no_premise"}, {"id": 2, "reason": "llm_failed"},
+               {"id": 3, "reason": "no_premise"}]
+    assert skip_metrics(skipped) == {"skipped_total": 3,
+                                     "skipped_by_reason": {"no_premise": 2, "llm_failed": 1}}
+    assert skip_metrics([]) == {"skipped_total": 0, "skipped_by_reason": {}}

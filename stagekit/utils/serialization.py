@@ -30,16 +30,24 @@ def _to_jsonable(obj: Any):
     return obj
 
 
-def save_json(obj: Any, path: Path) -> None:
+def write_text_atomic(path: Path, text: str) -> None:
+    """Write *text* to *path* whole or not at all.
+
+    The text goes to a temp file beside *path*, is synced and then moved
+    over it, so an interrupt leaves the old file, never half of the new.
+    """
     path.parent.mkdir(parents=True, exist_ok=True)
-    clean = _to_jsonable(obj)
     with tempfile.NamedTemporaryFile(
         mode="w", encoding="utf-8", dir=path.parent, suffix=".tmp", delete=False
     ) as tmp:
-        json.dump(clean, tmp, indent=2, ensure_ascii=False)
+        tmp.write(text)
         tmp.flush()
         os.fsync(tmp.fileno())
     os.replace(tmp.name, path)
+
+
+def save_json(obj: Any, path: Path) -> None:
+    write_text_atomic(path, json.dumps(_to_jsonable(obj), indent=2, ensure_ascii=False))
 
 
 def load_json(path: Path) -> Any:
@@ -57,10 +65,12 @@ def load_json_safe(path: Path) -> dict | None:
         return None
 
 
-def save_yaml(obj: Any, path: Path) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with open(path, "w", encoding="utf-8") as f:
-        yaml.safe_dump(obj, f, sort_keys=False)
+def save_yaml(obj: Any, path: Path, **dump_options: Any) -> None:
+    """Write *obj* as YAML, atomically (``write_text_atomic``); keys keep their order.
+
+    *dump_options* go to ``yaml.safe_dump`` (``allow_unicode``, ``width``).
+    """
+    write_text_atomic(path, yaml.safe_dump(obj, sort_keys=False, **dump_options))
 
 
 def load_yaml(path: Path) -> Any:

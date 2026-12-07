@@ -149,3 +149,27 @@ class TestModelForStage:
         model, model_cfg, _ = PipelineExecutor.get_model_for_stage(ex, _stage("judge", "needs_model"))
         assert model == "MODEL" and model_cfg.model_name == "some-model"
         assert len(loaded) == 1
+
+
+class TestNamedArtifact:
+    """A stage reading an artifact by key says what is missing and what is there."""
+
+    def _ctx(self, artifacts):
+        from stagekit.stages.base import StageContext
+
+        return StageContext(cfg=AppConfig(), artifacts=artifacts,
+                            stage_cfg=_stage("reader", "consumer", ["producer"]), stage_dir=None)
+
+    def test_a_present_artifact_is_returned(self):
+        assert PipelineStage().artifact(self._ctx({"producer.rows": [1]}), "producer.rows") == [1]
+
+    def test_a_missing_artifact_is_named_with_those_available(self):
+        with pytest.raises(RuntimeError, match=r"reader: artifact 'producer\.rowz' not found .*producer\.rows"):
+            PipelineStage().artifact(self._ctx({"producer.rows": [1]}), "producer.rowz")
+
+    def test_the_upstream_artifact_fails_the_same_way(self):
+        class Reader(PipelineStage):
+            _upstream_field = "rowz"
+
+        with pytest.raises(RuntimeError, match=r"artifact 'producer\.rowz' not found"):
+            Reader().resolve_upstream_artifact(self._ctx({"producer.rows": [1]}))

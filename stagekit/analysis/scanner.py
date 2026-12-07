@@ -113,7 +113,10 @@ def _load_pipeline_record(
     # --- config_used.yaml (fallback for remaining fields) ---
     cfg = load_yaml_safe(run_dir / "config_used.yaml")
 
-    # Repro hash: use stored value if present, otherwise compute from dict
+    # Repro hash: the stored value if present, otherwise computed from the
+    # stored config — a run from before the hash was stored still gets an
+    # index entry. Deliberately unlike pins.stored_repro_hash, which refuses
+    # such a run: a pin must carry the hash the run itself recorded.
     repro_hash = cfg.get("repro_hash", "") if cfg else ""
     if not repro_hash and cfg:
         repro_hash = repro_hash_from_dict(cfg)

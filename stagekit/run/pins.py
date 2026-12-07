@@ -47,19 +47,16 @@ from __future__ import annotations
 
 import getpass
 import logging
-import os
-import tempfile
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-import yaml
 
 import stagekit.config.paths as paths
 from stagekit.run.artifact_manager import ArtifactManager
-from stagekit.utils.serialization import compute_file_hash, load_json_safe
+from stagekit.utils.serialization import compute_file_hash, load_json_safe, load_yaml, save_yaml
 
 logger = logging.getLogger(__name__)
 
@@ -297,7 +294,7 @@ def read_pins(pins_path: Path | None = None) -> dict[str, Pin]:
     path = pins_file(pins_path)
     if not path.exists():
         return {}
-    raw = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    raw = load_yaml(path) or {}
     if not isinstance(raw, dict):
         raise PinError(f"{path}: expected a mapping coordinate → pin, got {type(raw).__name__}")
 
@@ -336,16 +333,7 @@ def read_pins(pins_path: Path | None = None) -> dict[str, Pin]:
 def write_pins(pins: dict[str, Pin], pins_path: Path | None = None) -> Path:
     """Write the whole store, sorted by coordinate, atomically."""
     path = pins_file(pins_path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    payload = {c: pins[c].to_dict() for c in sorted(pins)}
-    text = yaml.safe_dump(payload, sort_keys=False, allow_unicode=True, width=120)
-    with tempfile.NamedTemporaryFile(
-        mode="w", encoding="utf-8", dir=path.parent, suffix=".tmp", delete=False,
-    ) as tmp:
-        tmp.write(text)
-        tmp.flush()
-        os.fsync(tmp.fileno())
-    os.replace(tmp.name, path)
+    save_yaml({c: pins[c].to_dict() for c in sorted(pins)}, path, allow_unicode=True, width=120)
     return path
 
 
@@ -502,7 +490,9 @@ def stored_repro_hash(run_dir: Path) -> str:
     """The run's authoritative repro_hash from its config snapshot.
 
     The pin must carry the SAME hash the ledger recorded; recomputing it
-    from a post-run cfg is a second derivation that can drift.
+    from a post-run cfg is a second derivation that can drift. (The run
+    index does recompute for a run without a stored hash,
+    stagekit/analysis/scanner.py: it lists runs, it does not vouch for one.)
 
     Raises:
         PinError: If the snapshot or its repro_hash is missing.
@@ -510,7 +500,7 @@ def stored_repro_hash(run_dir: Path) -> str:
     snapshot = run_dir / "config_used.yaml"
     if not snapshot.exists():
         raise PinError(f"cannot pin: {snapshot} does not exist, so the run's repro_hash is unknown")
-    data = yaml.safe_load(snapshot.read_text(encoding="utf-8")) or {}
+    data = load_yaml(snapshot) or {}
     repro_hash = data.get("repro_hash")
     if not repro_hash:
         raise PinError(f"cannot pin: {snapshot} carries no repro_hash")

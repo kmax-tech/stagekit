@@ -29,7 +29,7 @@ from stagekit.config.classes import AppConfig, PipelineStageConfig
 from stagekit.models.base import LLMCallResult
 from stagekit.pipeline.registry import register_stage
 from stagekit.stages.base import LLMWorkflowStage, StageContext, StageResult
-from stagekit_casa.checks import count_reasons, failure_of
+from stagekit_casa.checks import count_reasons, failure_of, skip_metrics
 from stagekit_casa.schemas import CASA_SKIPPED, CASA_UNITS
 
 logger = logging.getLogger(__name__)
@@ -258,8 +258,7 @@ class CasaInterveneStage(LLMWorkflowStage):
             "negation_unchanged_stages": n_unchanged,
             "negation_unchanged_conclusions": n_conclusions_unchanged,
             "negator": negator_id,
-            "skipped_total": len(skipped),
-            "skipped_by_reason": count_reasons(skipped),
+            **skip_metrics(skipped),
             **LLMCallResult.summarize(all_results),
         }
         return StageResult(

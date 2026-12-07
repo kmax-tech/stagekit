@@ -61,3 +61,14 @@ CASA (Liu, Feng & Chang, NAACL 2024: Suffizienz eines Arguments über kontrafakt
 ### Audit 2026-12-07
 
 Register mit 25 Befunden und zehn offenen Punkten: `dev/AUDIT-2026-12-07.md`. Zuerst zu entscheiden, vor dem ersten CASA-Lauf im Paper-Labor: Punkt 1 dort (ein CASA-Ergebnis kann still falsch sein, wenn eine Prämisse ohne Kontext bleibt, das NLI-Modell andere Labelnamen hat oder die Behauptung sich nicht verneinen ließ).
+
+Doppelungen ohne abweichendes Verhalten, beim Zusammenlegen am 7.12. liegen gelassen (Nummern und Fundstellen in `dev/audit-2026-12-07-homes.md`, Tabelle 1):
+
+- Felder, die ein Backend sendet, stehen in `BACKEND_CAPABILITIES` und noch einmal als `config_fields` der Backend-Klasse; nur für vllm prüft ein Test, dass sie zusammenpassen (Nr. 9).
+- `pairwise_choice` rendert den Prompt nach dem Aufruf ein zweites Mal, um ihn zu hashen; ändert sich der Weg im Modell, stimmt `prompt_sha256` nicht mehr mit dem gesendeten Text (Nr. 10).
+- Zwillinge ohne Unterschied: `run_llm_batched` und `run_llm_batched_with` (Nr. 11), vier gleiche Schleifen über die Klassenhierarchie in `stagekit/stages/base.py` (Nr. 15), zwei Zählungen in `stagekit/analysis/run_index.py` (Nr. 20), das Lesen der ollama-Antwort in zwei Backends (Nr. 22), `_validate_dict` gegen den Schleifenkörper in `_validate_list_items` (Nr. 17).
+- Eine Workflow-Stufe kann den Cache-Bereich nicht überschreiben, eine Batch-Stufe schon (`cache_dataset_id`, Nr. 13).
+- Die erlaubten Schlüssel eines Artefaktschemas stehen im Validator und als Spiegel in `stagekit/pipeline/conformance.py`, ohne Test dazwischen (Nr. 16).
+- Die zwei Namenslisten, die ein Thema beim Laden anmeldet, sind in `stagekit/run/pins.py` und `stagekit/run/topics.py` je doppelt ausgeschrieben (Nr. 19).
+- Sechs Stellen lesen JSON direkt statt über `stagekit/utils/serialization.py` (Tabelle 2 dort).
+- `stagekit_casa/checks.py:6` (`artifact_prefix_errors`) prüft bei der Konfiguration nur den Erzeuger eines benannten Artefakts; der Ausführer prüft seit dem 7.12. den ganzen Schlüssel. Die schwächere Prüfung läuft früher und schadet nicht, ist aber eine zweite Fassung derselben Regel.

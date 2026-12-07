@@ -56,12 +56,7 @@ class CasaEstimateStage(PipelineStage):
         nli_model = co.get("nli_model", DEFAULT_NLI_MODEL)
         batch_size = int(co.get("batch_size", DEFAULT_BATCH_SIZE))
 
-        key = co["units_artifact"]
-        units = ctx.artifacts.get(key)
-        if units is None:
-            raise RuntimeError(
-                f"{stage_name}: artifact '{key}' not found (available: {sorted(ctx.artifacts)})"
-            )
+        units = self.artifact(ctx, co["units_artifact"])
 
         pairs = [(u["revised"], u["conclusion"]) for u in units]
         probs = score_pairs(pairs, model_name=nli_model, batch_size=batch_size)

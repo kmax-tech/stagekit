@@ -1,4 +1,4 @@
-"""Helpers the CASA stages share: a config check, the skip count, the NLI label check."""
+"""Helpers the CASA stages share: a config check, the skip count and refusal, the NLI label check."""
 
 from stagekit.config.classes import PipelineStageConfig
 from stagekit.models.base import LLMCallResult
@@ -36,6 +36,11 @@ def count_reasons(skipped: list[dict]) -> dict[str, int]:
     for s in skipped:
         counts[s["reason"]] = counts.get(s["reason"], 0) + 1
     return counts
+
+
+def skip_metrics(skipped: list[dict]) -> dict:
+    """The two metric entries every CASA stage reports about its skips."""
+    return {"skipped_total": len(skipped), "skipped_by_reason": count_reasons(skipped)}
 
 
 def failure_of(result: LLMCallResult) -> dict[str, str | None]:

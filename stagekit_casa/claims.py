@@ -27,7 +27,7 @@ from stagekit.stages.base import (
     StageContext,
     StageResult,
 )
-from stagekit_casa.checks import count_reasons, failure_of
+from stagekit_casa.checks import count_reasons, skip_metrics, failure_of
 from stagekit_casa.schemas import CASA_CLAIMS, CASA_SKIPPED
 
 logger = logging.getLogger(__name__)
@@ -178,8 +178,7 @@ class CasaClaimExtractStage(LLMWorkflowStage):
             "count": len(entries),
             "n_input": len(data),
             "n_premises": sum(len(e["premises"]) for e in entries),
-            "skipped_total": len(skipped),
-            "skipped_by_reason": count_reasons(skipped),
+            **skip_metrics(skipped),
             **LLMCallResult.summarize(results),
         }
         return StageResult(
@@ -267,8 +266,7 @@ class CasaGivenClaimsStage(PipelineStage):
             "count": len(entries),
             "n_input": len(data),
             "n_premises": sum(len(e["premises"]) for e in entries),
-            "skipped_total": len(skipped),
-            "skipped_by_reason": count_reasons(skipped),
+            **skip_metrics(skipped),
             "n_with_given_context": sum(1 for e in entries if "given_context" in e),
         }
         return StageResult(
