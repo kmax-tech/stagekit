@@ -7,6 +7,13 @@ lab — the parsed contexts become the next prompt's text, so any
 difference here would show up in the item-wise diff against the lab
 run. The third fixes a lab bug on purpose (see ``RevisionParser``).
 
+Two further parsers read the answers of a chat model
+(``casa_context_lines_chat``, ``casa_revision_chat``): the prompts are
+the same, the answer comes with a Markdown heading, remarks after the
+text, or as a refusal. They are a deviation from the published method in
+how an answer is read, chosen per stage in the config, and leave the two
+parsers above untouched (the stored reproduction runs keep their ids).
+
 A parser called without a field it needs raises ``ParserContractError``:
 that is the stage's error, the same for every item, and ends the batch
 instead of being retried as an unreadable answer.
@@ -20,6 +27,7 @@ stage turns it into a skip with a reason (skips are data).
 
 import logging
 import re
+from typing import NamedTuple
 
 from stagekit.parsers.base import BaseResponseParser, ParserContractError
 from stagekit.parsers.registry import register_parser
@@ -106,6 +114,156 @@ def clean_revision(response: str) -> str:
     return text.strip().strip('"').strip()
 
 
+# --- chat answers (a model that answers in Markdown) ---------------------
+# Every rule below was read off answers of claude-haiku-4-5 through the
+# claude CLI (2026-12-07; tests/fixtures/casa/chat-answers-claude-haiku-4-5.jsonl).
+_MD_HEADING = re.compile(r"^#{1,6}\s")
+_MD_RULE = re.compile(r"^(-{3,}|\*{3,}|_{3,})$")
+_MD_LIST_ITEM = re.compile(r"^([\-\*•]|\(?\d+[\.\)])\s")
+# A line that is nothing but a short bold label ("**Context 1: Urgency**");
+# a whole paragraph set in bold is text.
+_BARE_BOLD_LABEL = re.compile(r"\*\*[^*]{1,60}\*\*:?")
+# The one heading a revision may open with: "# Revised Text", "## Revised version:".
+_REVISION_HEADING = re.compile(r"^#{1,6}\s*revised\s+(text|version)\s*:?$", re.IGNORECASE)
+# A remark of the model about its revision, opening a paragraph after the
+# text: a label with a colon ("**Note:**", "**Changes made:**", "Note:"),
+# or a sentence about the revision or to the user. "Note that ..." has no
+# colon after the label and is text.
+_REMARK_LABEL = re.compile(
+    r"^\*{0,2}[^*:\n]{0,30}\b(notes?|changes?|revised|revisions?|alternatives?)\b[^*:\n]{0,30}:",
+    re.IGNORECASE,
+)
+_REMARK_SENTENCE = re.compile(
+    r"^\*?(the|this) revision\b|^would you like\b|^alternatively\b|^if you(['’]d| would)\b", re.IGNORECASE,
+)
+# A refusal or a question back instead of a text: "I can't revise the text
+# ...", "I appreciate the task, but ...". The second half keeps a text in
+# the first person ("I can't stand the heat") from counting as one.
+_REFUSAL = re.compile(
+    r"^I\s+(can(no|['’])t|am\s+(unable|not\s+able)\s+to|['’]m\s+(unable|not\s+able)\s+to|won['’]t|"
+    r"appreciate|notice|need\s+to|should)\b"
+    r".{0,120}?\b(revis\w*|request\w*|task|statement|help|assist|comply|fulfil\w*|clarify)\b",
+    re.IGNORECASE,
+)
+
+#: Why ``clean_chat_revision`` returned no text.
+UNREADABLE_REASONS = ("empty", "refusal", "unrecognized_frame")
+
+
+class CleanedRevision(NamedTuple):
+    """A chat model's revision as read by ``clean_chat_revision``.
+
+    Attributes:
+        text: The revised context; "" when the answer is unreadable.
+        unreadable: None, or one of ``UNREADABLE_REASONS``.
+    """
+
+    text: str
+    unreadable: str | None
+
+
+def _is_remark(line: str) -> bool:
+    return bool(_REMARK_LABEL.match(line) or _REMARK_SENTENCE.match(line) or _CHAT_TAIL.match(line))
+
+
+def _paragraphs(text: str) -> list[list[str]]:
+    """Non-empty paragraphs of *text*, each as its stripped non-empty lines."""
+    paragraphs = [[ln.strip() for ln in para.splitlines() if ln.strip()] for para in re.split(r"\n\s*\n", text)]
+    return [p for p in paragraphs if p]
+
+
+def parse_chat_context_lines(response: str) -> list[str]:
+    """Every context a chat answer holds, one per line, Markdown frame removed.
+
+    Dropped: Markdown headings, horizontal rules, a line ending in ":"
+    (an introduction or a bare label), and everything after a rule that
+    follows the first context (the model's closing remark). Emphasis
+    markers (``**``) are removed, their words kept; bullets, numbering and
+    a "Context 1:" label are stripped as in ``parse_context_lines``.
+
+    Returns:
+        All contexts read, in order; the caller cuts to the number asked for.
+    """
+    out: list[str] = []
+    for raw_line in response.splitlines():
+        line = raw_line.strip()
+        if _MD_RULE.match(line):
+            if out:
+                break  # what follows the contexts is a remark
+            continue
+        if _MD_HEADING.match(line):
+            continue
+        line = line.replace("**", "")
+        line = _BULLET.sub("", line)
+        line = _NUMBERING.sub("", line)
+        line = _CONTEXT_LABEL.sub("", line)
+        line = line.strip().strip('"').strip()
+        if line.endswith(":"):
+            continue
+        if len(line) >= MIN_CONTEXT_CHARS:
+            out.append(line)
+    return out
+
+
+def clean_chat_revision(response: str) -> CleanedRevision:
+    """A chat model's revision as text for the NLI model, or the reason it has none.
+
+    Only frame that is recognised is removed; an answer with anything else
+    around the text is unreadable rather than guessed at. In order:
+
+    1. The answer is cut at its first horizontal rule. Every part after a
+       rule has to open with a remark (``_REMARK_LABEL``,
+       ``_REMARK_SENTENCE``), else ``unrecognized_frame``.
+    2. A heading at the start has to be "Revised Text" / "Revised
+       version" and is dropped; any other heading is ``unrecognized_frame``.
+    3. A first paragraph that refuses or asks back is ``refusal``.
+    4. A first line ending in ":" with text after it is dropped (the lab's
+       framing-line rule), then paragraphs at the end that open with a
+       remark, never the first.
+    5. Nothing left is ``empty``; a heading, a list item or a bare bold
+       label left in the text is ``unrecognized_frame``.
+    6. The paragraphs are joined by a space, emphasis markers and a
+       leading "Text:" label removed.
+    """
+    parts: list[list[str]] = [[]]
+    for line in response.splitlines():
+        if _MD_RULE.match(line.strip()):
+            parts.append([])
+        else:
+            parts[-1].append(line)
+    # 1
+    for later in parts[1:]:
+        opening = next((ln.strip() for ln in later if ln.strip()), "")
+        if opening and not _is_remark(opening):
+            return CleanedRevision("", "unrecognized_frame")
+    paragraphs = _paragraphs("\n".join(parts[0]))
+    # 2
+    if paragraphs and _MD_HEADING.match(paragraphs[0][0]):
+        if not _REVISION_HEADING.match(paragraphs[0][0]):
+            return CleanedRevision("", "unrecognized_frame")
+        paragraphs[0] = paragraphs[0][1:]
+        paragraphs = [p for p in paragraphs if p]
+    # 3
+    if paragraphs and _REFUSAL.match(paragraphs[0][0]):
+        return CleanedRevision("", "refusal")
+    # 4
+    if sum(len(p) for p in paragraphs) > 1 and paragraphs[0][0].endswith(":"):
+        paragraphs[0] = paragraphs[0][1:]
+        paragraphs = [p for p in paragraphs if p]
+    while len(paragraphs) > 1 and _is_remark(paragraphs[-1][0]):
+        paragraphs.pop()
+    # 5
+    if not paragraphs:
+        return CleanedRevision("", "empty")
+    lines = [ln for p in paragraphs for ln in p]
+    if any(_MD_HEADING.match(ln) or _MD_LIST_ITEM.match(ln) or _BARE_BOLD_LABEL.fullmatch(ln) for ln in lines):
+        return CleanedRevision("", "unrecognized_frame")
+    # 6
+    text = " ".join(lines).replace("**", "").strip()
+    text = _INLINE_LABEL.sub("", text).strip().strip('"').strip()
+    return CleanedRevision(text, None) if text else CleanedRevision("", "empty")
+
+
 @register_parser("casa_conclusion_index")
 class ConclusionIndexParser(BaseResponseParser):
     """Which listed claim is the conclusion (Table 6).
@@ -169,3 +327,47 @@ class RevisionParser(BaseResponseParser):
 
     def parse(self, response_str: str, fields=None):
         return {"revised": clean_revision(response_str), "response": response_str}
+
+
+
+@register_parser("casa_context_lines_chat")
+class ChatContextLinesParser(BaseResponseParser):
+    """The sampled contexts of a chat model's answer (``parse_chat_context_lines``).
+
+    Needs ``n`` in *fields*. Returns ``{"contexts": [...], "n_read": int,
+    "response": raw}``: at most n contexts, and how many the answer held
+    before the cut. An empty list is a value, as in ``ContextLinesParser``.
+    """
+
+    cache_id = "casa_context_lines_chat_v1"
+
+    @classmethod
+    def repair_json(cls, response_str: str) -> str:
+        return response_str  # plain text
+
+    def parse(self, response_str: str, fields=None):
+        if not fields or "n" not in fields:
+            raise ParserContractError("ChatContextLinesParser needs 'n' in fields")
+        contexts = parse_chat_context_lines(response_str)
+        return {"contexts": contexts[: int(fields["n"])], "n_read": len(contexts), "response": response_str}
+
+
+@register_parser("casa_revision_chat")
+class ChatRevisionParser(BaseResponseParser):
+    """The revised context of a chat model's answer (``clean_chat_revision``).
+
+    Returns ``{"revised": str, "unreadable": str | None, "response": raw}``.
+    With ``unreadable`` set (one of ``UNREADABLE_REASONS``) ``revised`` is
+    "" and ``casa_intervene`` records a skip instead of a unit, so the
+    answer never reaches the NLI model.
+    """
+
+    cache_id = "casa_revision_chat_v1"
+
+    @classmethod
+    def repair_json(cls, response_str: str) -> str:
+        return response_str  # plain text
+
+    def parse(self, response_str: str, fields=None):
+        cleaned = clean_chat_revision(response_str)
+        return {"revised": cleaned.text, "unreadable": cleaned.unreadable, "response": response_str}

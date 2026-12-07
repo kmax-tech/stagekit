@@ -36,6 +36,12 @@ logger = logging.getLogger(__name__)
 
 DEFAULT_N_CONTEXTS = 3  # CASA §3.2: n = 3 units per argument
 
+#: The parsers ``context_parser`` / ``revision_parser`` may name; the first
+#: is the default (raw completion, as published), the second reads a chat
+#: model's answer (stagekit_casa/parsers.py).
+CONTEXT_PARSERS = ("casa_context_lines", "casa_context_lines_chat")
+REVISION_PARSERS = ("casa_revision", "casa_revision_chat")
+
 #: One closing period (not an ellipsis) at the end of a part.
 _CLOSING_PERIOD = re.compile(r"(?<!\.)\.$")
 
@@ -117,11 +123,23 @@ class CasaInterveneStage(LLMWorkflowStage):
     with an empty value, is a skip here (``not r.value``); the framework's
     own generate stages drop only a value that is None.
 
+    Config keys for a chat model's answers (default: the two parsers of
+    the published method, which read a raw completion):
+        context_parser: ``casa_context_lines`` | ``casa_context_lines_chat``.
+        revision_parser: ``casa_revision`` | ``casa_revision_chat``. With the
+            chat parser a revision that is a refusal or carries frame the
+            parser does not recognise is a skip (``revision_refusal``,
+            ``revision_unrecognized_frame``, ``revision_empty``), not a unit:
+            it never reaches the NLI model. The premise is scored on the
+            units that remain; one with none left falls under
+            ``casa_score``'s ``missing_premise`` rule.
+
     Artifacts: ``units`` (one per (item, premise, context), each carrying the
     raw sampling response of its stage — the diff against another run needs
     the bytes, not only the parsed contexts) and ``skipped``
     (id, premise_index, reason: negation_failed | no_contexts |
-    llm_failed | revision_failed).
+    llm_failed | revision_failed | revision_refusal |
+    revision_unrecognized_frame | revision_empty).
     """
 
     requires_data = False
@@ -131,7 +149,8 @@ class CasaInterveneStage(LLMWorkflowStage):
     artifact_schemas = {"units": CASA_UNITS, "skipped": CASA_SKIPPED}
     uses_prompts = ["casa_sample_single", "casa_sample_multi", "casa_revise"]
     uses_parsers = ["casa_context_lines", "casa_revision"]
-    optional_config = ["n_contexts"]
+    parser_config_keys = ["context_parser", "revision_parser"]
+    optional_config = ["n_contexts", "context_parser", "revision_parser"]
 
     @classmethod
     def check_stage_config(cls, stage_cfg: PipelineStageConfig, cfg: AppConfig) -> list[str]:
@@ -139,12 +158,18 @@ class CasaInterveneStage(LLMWorkflowStage):
         n = (stage_cfg.config_override or {}).get("n_contexts")
         if n is not None and (not isinstance(n, int) or n < 1):
             errors.append(f"stage '{stage_cfg.name}': n_contexts must be an integer >= 1, got {n!r}")
+        for key, allowed in (("context_parser", CONTEXT_PARSERS), ("revision_parser", REVISION_PARSERS)):
+            name = (stage_cfg.config_override or {}).get(key)
+            if name is not None and name not in allowed:
+                errors.append(f"stage '{stage_cfg.name}': {key} must be one of {list(allowed)}, got {name!r}")
         return errors
 
     def run(self, model, data, ctx: StageContext) -> StageResult:
         stage_name = ctx.stage_cfg.name  # type: ignore[union-attr]  # always set at runtime
         co = self.get_config(ctx.stage_cfg)
         n_contexts = int(co.get("n_contexts", DEFAULT_N_CONTEXTS))
+        context_parser = co.get("context_parser", CONTEXT_PARSERS[0])
+        revision_parser = co.get("revision_parser", REVISION_PARSERS[0])
         entries = self.resolve_upstream_artifact(ctx)
 
         negator = _load_negator()
@@ -199,7 +224,7 @@ class CasaInterveneStage(LLMWorkflowStage):
             if not group:
                 continue
             results = self.run_llm_step(
-                model, prompt=prompt, parser="casa_context_lines",
+                model, prompt=prompt, parser=context_parser,
                 tasks=[job["fields"] for job in group], ctx=ctx, label=prompt,
             )
             all_results.extend(results)
@@ -226,7 +251,7 @@ class CasaInterveneStage(LLMWorkflowStage):
                 })
                 revise_meta.append((meta, k, context))
         revise_results = self.run_llm_step(
-            model, prompt="casa_revise", parser="casa_revision",
+            model, prompt="casa_revise", parser=revision_parser,
             tasks=revise_tasks, ctx=ctx, label="casa_revise",
         ) if revise_tasks else []
         all_results.extend(revise_results)
@@ -236,6 +261,11 @@ class CasaInterveneStage(LLMWorkflowStage):
             if not r.success or not r.value:
                 skipped.append({"id": meta["id"], "premise_index": meta["premise_index"],
                                 "unit_index": k, "reason": "revision_failed", **failure_of(r)})
+                continue
+            # only the chat parser sets "unreadable": a refusal, or frame it does not recognise
+            if r.value.get("unreadable"):
+                skipped.append({"id": meta["id"], "premise_index": meta["premise_index"],
+                                "unit_index": k, "reason": f"revision_{r.value['unreadable']}"})
                 continue
             units.append({
                 **meta, "unit_index": k, "n_requested": n_contexts,

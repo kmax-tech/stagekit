@@ -40,8 +40,10 @@ from stagekit_casa.score import (
 class _FakeCasaModel:
     """Answers by template name; picks the LAST claim as conclusion."""
 
-    def __init__(self, *, unparseable=(), empty_sampling=(), n_contexts=3, fail=()):
+    def __init__(self, *, unparseable=(), empty_sampling=(), n_contexts=3, fail=(), unreadable=None):
         self.calls = []
+        self.parsers = []
+        self.unreadable = dict(unreadable or {})  # revision item_id -> reason, as the chat parser reports it
         self.unparseable = set(unparseable)
         self.empty_sampling = set(empty_sampling)
         self.fail = set(fail)
@@ -49,6 +51,7 @@ class _FakeCasaModel:
 
     def run_llm_tasks_with(self, *, template, parser, tasks, desc):
         self.calls.append((template.name, [dict(t) for t in tasks]))
+        self.parsers.append(type(parser).__name__)
         out = []
         for task in tasks:
             if task["item_id"] in self.fail:
@@ -65,6 +68,9 @@ class _FakeCasaModel:
                     value = {"contexts": [
                         f"world {i} where {task['neg_premise']}" for i in range(self.n_contexts)
                     ], "response": "raw sampling"}
+            elif template.name == "casa_revise" and task["item_id"] in self.unreadable:
+                value = {"revised": "", "unreadable": self.unreadable[task["item_id"]],
+                         "response": "I can't revise the text."}
             elif template.name == "casa_revise":
                 value = {"revised": f"{task['context']} but {task['premise']}",
                          "response": f"Text: {task['context']} but {task['premise']}"}
@@ -322,6 +328,38 @@ class TestIntervene:
         cfg = PipelineStageConfig(name="casa_intervene", stage_type="casa_intervene",
                                   config_override={"n_contexts": 0})
         assert any("n_contexts" in e for e in CasaInterveneStage.check_stage_config(cfg, AppConfig()))
+
+    def test_the_published_parsers_are_the_default(self, tmp_path, fake_negator):
+        model = _FakeCasaModel()
+        _intervene(model, tmp_path)
+        assert model.parsers == ["ContextLinesParser", "ContextLinesParser", "RevisionParser"]
+
+    def test_the_config_names_the_parsers_for_chat_answers(self, tmp_path, fake_negator):
+        model = _FakeCasaModel()
+        _intervene(model, tmp_path, context_parser="casa_context_lines_chat",
+                   revision_parser="casa_revision_chat")
+        assert model.parsers == ["ChatContextLinesParser", "ChatContextLinesParser", "ChatRevisionParser"]
+        assert CasaInterveneStage.configured_parsers(
+            {"context_parser": "casa_context_lines_chat", "revision_parser": "casa_revision_chat"},
+        ) == ["casa_context_lines_chat", "casa_revision_chat"]
+
+    def test_a_parser_of_another_step_is_refused_at_config_time(self):
+        cfg = PipelineStageConfig(name="casa_intervene", stage_type="casa_intervene",
+                                  config_override={"revision_parser": "casa_context_lines_chat"})
+        assert any("revision_parser" in e for e in CasaInterveneStage.check_stage_config(cfg, AppConfig()))
+
+    def test_an_unreadable_revision_is_a_skip_with_its_reason_not_a_unit(self, tmp_path, fake_negator):
+        model = _FakeCasaModel(unreadable={"r3|p0|u1": "refusal", "r1|p0|u0": "unrecognized_frame"})
+        result = _intervene(model, tmp_path)
+        skipped = result.artifacts["casa_intervene.skipped"]
+        assert {"id": "r3", "premise_index": 0, "unit_index": 1, "reason": "revision_refusal"} in skipped
+        assert {"id": "r1", "premise_index": 0, "unit_index": 0,
+                "reason": "revision_unrecognized_frame"} in skipped
+        units = result.artifacts["casa_intervene.units"]
+        assert len(units) == 7 and all(u["revised"] for u in units)
+        assert ("r3", 0, 1) not in {(u["id"], u["premise_index"], u["unit_index"]) for u in units}
+        assert result.metrics["skipped_by_reason"] == {
+            "revision_refusal": 1, "revision_unrecognized_frame": 1}
 
 
 # ── casa_estimate ─────────────────────────────────────────────────────

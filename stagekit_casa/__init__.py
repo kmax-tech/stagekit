@@ -45,6 +45,8 @@ REGISTRATIONS = {
         "casa_conclusion_index": "stagekit_casa.parsers",
         "casa_context_lines": "stagekit_casa.parsers",
         "casa_revision": "stagekit_casa.parsers",
+        "casa_context_lines_chat": "stagekit_casa.parsers",
+        "casa_revision_chat": "stagekit_casa.parsers",
     },
     "artifact schema": {
         "units": "stagekit_casa.schemas",

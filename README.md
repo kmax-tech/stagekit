@@ -56,4 +56,16 @@ stages:
 
 `casa_score.casa_scores` carries per argument `ps_mean`, `ps_min`, the verdict `pred_vote` (`sufficient` / `insufficient`, CASA's majority over the NLI labels; `premise_rule` says how several premises combine) and the count of scored premises; `casa_score.predictions` carries the verdict as `fallacy_status`. A threshold on `ps_mean` can be fitted afterwards without a new run. An argument with a premise that kept no context (negation failed, nothing sampled) gets no verdict and stands in `casa_score.skipped` (`missing_premise: skip_item`, the default; `score_rest` scores it on the remaining premises, as the released code does); an NLI model whose labels are not named `entailment` and `contradiction` stops the run. `given_context_field` names a text that holds in the situation without being a premise (a background sentence): `casa_intervene` asks for it in every sampled context, before the other premises, the way CASA's prompt for arguments with several premises asks for those; it is neither negated nor revised in, and an empty string means the record has none. `casa_given_claims`, the given context and a chat backend are all deviations from the published method (it segments the text itself and sends the prompts as raw completions); why the port looks the way it does: `NOTES.md`, 2026-12-07.
 
+A chat model answers the same prompts with a Markdown heading, remarks after the text, or a refusal, and the two parsers of the published method read those as contexts and as text. For such a model `casa_intervene` takes two further parsers:
+
+```yaml
+  - name: casa_intervene
+    depends_on: [casa_given_claims]
+    config_override:
+      context_parser: casa_context_lines_chat
+      revision_parser: casa_revision_chat
+```
+
+`casa_context_lines_chat` drops headings, rules, introducing lines and what follows a closing rule. `casa_revision_chat` removes only frame it recognises (the heading "Revised Text", remarks such as "**Note:** …" at the end); a refusal, or an answer with any other frame, is a skip with its reason in `casa_intervene.skipped` (`revision_refusal`, `revision_unrecognized_frame`, `revision_empty`) and never reaches the NLI model. The premise is then scored on the units that remain. The rules were read off answers of claude-haiku-4-5 (`tests/fixtures/casa/chat-answers-claude-haiku-4-5.jsonl`); answers of another model have to be read before its numbers are used. This is one more deviation from the published method: the prompts are unchanged, how an answer is read is not.
+
 A run is pinned with `python -m stagekit.run.pin <run_dir> <coordinate>` and the pins are listed with `--list`; the command loads the topics the project's config names. A topic says which of its stages write artifacts another run may read through a pin (`PUBLISHER_STAGE_TYPES` on the topic module; for CASA `casa_intervene` and `casa_score`), so a project with this topic alone can pin them. A topic with baseline stages names them the same way (`BASELINE_PREDICTION_STAGES`): whichever of them ran, its predictions are pinned under the one key `baseline.predictions`. CASA names none.

@@ -34,7 +34,8 @@ def test_every_registered_name_resolves_after_loading_the_topic():
         "stage": ["casa_claim_extract", "casa_given_claims", "casa_intervene",
                   "casa_estimate", "casa_score"],
         "prompt": ["casa_claim_extract", "casa_sample_single", "casa_sample_multi", "casa_revise"],
-        "parser": ["casa_conclusion_index", "casa_context_lines", "casa_revision"],
+        "parser": ["casa_conclusion_index", "casa_context_lines", "casa_revision",
+                   "casa_context_lines_chat", "casa_revision_chat"],
         "artifact schema": ["units", "unit_scores", "casa_scores"],
     }
 
