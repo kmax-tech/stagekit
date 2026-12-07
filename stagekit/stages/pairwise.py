@@ -13,12 +13,18 @@ the row artifact ``choices`` (JSONL):
     form, order   the form and "lr" | "rl"
     first, second the options' ids (``option_id_fields``), else "first" / "second"
     prompt_sha256 sha256 of the prompt as sent
-    answer        the raw answer, never repaired
-    letter        "A" | "B" | None, by the stage's ``parser`` (``{"letter": ...}``)
+    answer        the raw answer, never repaired; for a call that ended in a
+                  parse failure, the last answer that was not empty ("" when
+                  all were)
+    letter        "A" | "B" | None, by the stage's ``parser`` (``{"letter": ...}``).
+                  None is an unreadable answer: with ``ab_letter`` the
+                  first answer, with ``ab_letter_required`` a call whose
+                  ``meta.max_retries`` + 1 attempts ran out, the last of
+                  them on an answer without a letter
     chosen        "first" | "second" | None — the option the letter picked
     finish_reason as the backend reported it
-    attempts      passes of stagekit's retry loop until an answer parsed
-                  (``LLMCallResult.attempts``): 1 when the first answer
+    attempts      passes of stagekit's retry loop until an answer parsed or
+                  the attempts ran out (``LLMCallResult.attempts``): 1 when the first answer
                   did; each answer that did not parse and each backend
                   error adds one, without saying which. An answer the
                   labkit backend read from labkit's cache counts like one
@@ -75,7 +81,8 @@ class PairwiseChoiceStage(LLMWorkflowStage):
 
     Config (``config_override``):
         prompts_by_form: {form: template} — the templates sent, one per form.
-        parser: the parser reading each answer; returns ``{"letter": "A" | "B" | None}`` (``ab_letter``).
+        parser: the parser reading each answer; returns ``{"letter": "A" | "B" | None}`` (``ab_letter``,
+            or ``ab_letter_required``, which asks again for an answer without a letter).
         option_fields: [first, second] — the record fields holding the two option texts.
         option_id_fields: [first, second] — record fields naming the options in the rows (optional).
         slots: [A, B] — the template placeholders the options fill (default ["a", "b"]).
@@ -121,9 +128,10 @@ class PairwiseChoiceStage(LLMWorkflowStage):
         """0 read the config · 1 per form: build the tasks (``_tasks``), ask them (``run_llm_step``),
         turn each result into a row (``_row``) · 2 refuse duplicate row ids · 3 return the rows.
 
-        Ends early: a record without a named field raises KeyError (1); a lost call — no answer —
-        raises RuntimeError (1); a parser result without ``letter`` raises ValueError (1); two rows
-        under one id raise ValueError (2).
+        Ends early: a record without a named field raises KeyError (1); a lost call — one that
+        failed with anything but error type ``parse_failure`` — raises RuntimeError (1); a parser
+        result without ``letter`` raises ValueError (1); two rows under one id raise ValueError (2).
+        A call that ended in a parse failure ends nothing: it is a row with letter None.
         """
         stage_name = ctx.stage_cfg.name
         co = self.get_config(ctx.stage_cfg)  # 0
@@ -187,21 +195,32 @@ class PairwiseChoiceStage(LLMWorkflowStage):
     def _row(task: dict, template_name: str, parser_name: str, result: LLMCallResult) -> dict:
         """The row of one call: the task's row fields, the sent prompt's sha256, answer, letter and choice.
 
+        A call that failed with error type ``parse_failure`` — its last
+        attempt brought an answer the parser refused; earlier attempts may
+        have failed otherwise — is a row with letter None and the last
+        answer that was not empty. A call whose last attempt failed
+        otherwise (transport, a refused request, a backend fault) is a lost
+        call, also when an earlier attempt left a raw answer.
+
         Raises:
-            RuntimeError: The call brought no answer.
+            RuntimeError: The call was lost.
             ValueError: The parser returned no ``letter``.
         """
         from stagekit.parsers.registry import get_parser
         from stagekit.prompts.registry import get_prompt
 
         row = task["row"]
-        if not result.success or result.raw_response is None:
+        last_attempt_unparsed = not result.success and result.error_type == "parse_failure"
+        if result.raw_response is None or not (result.success or last_attempt_unparsed):
             raise RuntimeError(f"{row['id']}: the call failed ({result.error_type}: {result.error})")
-        if not (isinstance(result.value, dict) and "letter" in result.value):
+        if last_attempt_unparsed:
+            letter = None
+        elif isinstance(result.value, dict) and "letter" in result.value:
+            letter = result.value["letter"]
+        else:
             raise ValueError(f"parser '{parser_name}' returned no 'letter' for {row['id']}: {result.value!r}")
         fields = get_parser(parser_name).prepare_fields(dict(task["fields"]))
         prompt = PromptRenderer.render(get_prompt(template_name), fields)
-        letter = result.value["letter"]
         return {**row, "prompt_sha256": hashlib.sha256(prompt.encode()).hexdigest(), "answer": result.raw_response,
                 "letter": letter, "chosen": chosen_option(row["order"], letter), "finish_reason": result.finish_reason,
                 "attempts": result.attempts}

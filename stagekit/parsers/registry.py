@@ -8,6 +8,7 @@ from stagekit.utils.registry import LazyRegistry
 PARSER_MODULE_MAP: Dict[str, str] = {
     "answer_text": "stagekit.parsers.answers",
     "ab_letter": "stagekit.parsers.answers",
+    "ab_letter_required": "stagekit.parsers.answers",
 }
 
 PARSER_REGISTRY = LazyRegistry("parser", PARSER_MODULE_MAP)

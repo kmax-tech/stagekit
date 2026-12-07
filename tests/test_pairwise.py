@@ -35,10 +35,24 @@ def test_ab_letter_reads_a_letter_only_when_the_whole_answer_is_one(answer, lett
     assert ABLetterParser().parse(answer) == {"letter": letter}
 
 
-def test_ab_letter_and_answer_text_never_repair_the_answer():
-    from stagekit.parsers.answers import ABLetterParser, AnswerTextParser
+@pytest.mark.parametrize(("answer", "parsed"), [
+    ("A", {"letter": "A"}), ("**B**", {"letter": "B"}), ("  `A`  \n", {"letter": "A"}),
+    ("a", None), ("A or B", None), ("Answer: A", None), ("", None),
+])
+def test_ab_letter_required_reads_as_ab_letter_and_fails_without_a_letter(answer, parsed):
+    """No letter is a parse failure (None), which the retry loop answers with another draw."""
+    from stagekit.parsers.answers import ABLetterParser, ABLetterRequiredParser
 
-    for parser in (ABLetterParser(), AnswerTextParser()):
+    assert ABLetterRequiredParser().parse(answer) == parsed
+    if parsed is not None:
+        assert ABLetterParser().parse(answer) == parsed
+    assert ABLetterRequiredParser.cache_id != ABLetterParser.cache_id
+
+
+def test_ab_letter_and_answer_text_never_repair_the_answer():
+    from stagekit.parsers.answers import ABLetterParser, ABLetterRequiredParser, AnswerTextParser
+
+    for parser in (ABLetterParser(), ABLetterRequiredParser(), AnswerTextParser()):
         repair = parser.repair_answer('{"pick": "A"', enabled=True)
         assert (repair.text, repair.repaired) == ('{"pick": "A"', False)
     assert AnswerTextParser().parse("  B, because\n") == {"answer": "  B, because\n"}
@@ -48,7 +62,7 @@ def test_the_core_registers_its_parsers_and_stages_without_a_topic():
     from stagekit.parsers.registry import PARSER_REGISTRY
     from stagekit.pipeline.registry import STAGE_REGISTRY
 
-    assert {"ab_letter", "answer_text"} <= set(PARSER_REGISTRY.available())
+    assert {"ab_letter", "ab_letter_required", "answer_text"} <= set(PARSER_REGISTRY.available())
     assert "pairwise_choice" in STAGE_REGISTRY.available()
 
 
@@ -59,9 +73,10 @@ def test_the_core_registers_its_parsers_and_stages_without_a_topic():
 class _AnsweringModel:
     """Answers each rendered prompt with ANSWER(prompt); records what was sent."""
 
-    def __init__(self, answer, fail_on=None):
+    def __init__(self, answer, fail_on=None, failure=None):
         self.answer = answer
         self.fail_on = fail_on
+        self.failure = failure or LLMCallResult(success=False, error="timeout", error_type="transport")
         self.prompts: list[str] = []
 
     def run_llm_tasks_with(self, *, template, parser, tasks, desc):
@@ -70,7 +85,7 @@ class _AnsweringModel:
             prompt = PromptRenderer.render(template, parser.prepare_fields(dict(task)))
             self.prompts.append(prompt)
             if self.fail_on and self.fail_on in prompt:
-                out.append(LLMCallResult(success=False, error="timeout", error_type="transport"))
+                out.append(self.failure)
                 continue
             raw = self.answer(prompt)
             out.append(LLMCallResult(value=parser.parse(raw), success=True, raw_response=raw, finish_reason="stop",
@@ -142,6 +157,31 @@ def test_a_lost_call_stops_the_stage(tmp_path, prompts):
     """A call that brought no answer is no unreadable answer."""
     with pytest.raises(RuntimeError, match=r"d1\|obs1\|l\|c1\|n2\|rl: the call failed \(transport: timeout\)"):
         _run(tmp_path, _AnsweringModel(lambda p: "A", fail_on="Scenario A: the street is dry"))
+
+
+def test_answers_that_never_parsed_are_a_row_without_a_choice(tmp_path, prompts):
+    """With a parser that fails without a letter (ab_letter_required) the
+    retry loop ends in a parse failure: the row says so, the run goes on."""
+    never_parsed = LLMCallResult(success=False, error="no letter", error_type="parse_failure",
+                                 raw_response="Both are plausible.", finish_reason="stop", attempts=10)
+    model = _AnsweringModel(lambda p: "A", fail_on="Scenario A: the street is dry", failure=never_parsed)
+    result = _run(tmp_path, model)
+    rows = result.artifacts["rate.choices"]
+
+    assert len(rows) == 4
+    unread = [r for r in rows if r["letter"] is None]
+    assert [r["order"] for r in unread] == ["rl", "rl"]
+    assert {(r["chosen"], r["answer"], r["finish_reason"], r["attempts"]) for r in unread} == {
+        (None, "Both are plausible.", "stop", 10)}
+    assert result.metrics["unreadable"] == 2
+
+
+@pytest.mark.parametrize("error_type", ["transport", "backend_contract", "auth", "TypeError"])
+def test_only_a_parse_failure_becomes_an_unreadable_row(tmp_path, prompts, error_type):
+    """Another failure with an earlier raw answer at hand is still a lost call."""
+    lost = LLMCallResult(success=False, error="boom", error_type=error_type, raw_response="Both.", attempts=3)
+    with pytest.raises(RuntimeError, match=rf"the call failed \({error_type}: boom\)"):
+        _run(tmp_path, _AnsweringModel(lambda p: "A", fail_on="Scenario A: the street is dry", failure=lost))
 
 
 def test_a_record_without_a_named_field_is_refused(tmp_path, prompts):

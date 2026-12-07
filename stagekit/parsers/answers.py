@@ -1,8 +1,10 @@
 """Parsers for plain-text answers, kept as the model gave them: never repaired.
 
 ``answer_text`` wraps the text; ``ab_letter`` reads one of two letters by a
-strict rule. Both override ``repair_json`` to return their input, so an
-answer is never changed before it is read (``BaseResponseParser.repair_answer``).
+strict rule and records an answer without one; ``ab_letter_required`` reads
+by the same rule and fails without a letter, so the retry loop asks again.
+All override ``repair_json`` to return their input, so an answer is never
+changed before it is read (``BaseResponseParser.repair_answer``).
 """
 
 from __future__ import annotations
@@ -44,8 +46,10 @@ class ABLetterParser(BaseResponseParser):
     around it allowed: ``**B**``, ``'B'!``, ``A.`` (``BARE_LETTER``);
     anything else — a sentence, lower case,
     "Answer: A", an empty answer — is None, an unreadable answer and no
-    failed call. A different reading rule is a research decision: register
-    a parser of your own with the same ``{"letter": ...}`` shape.
+    failed call: the first answer is the row's answer, and nothing is asked
+    again (``ab_letter_required`` asks again). A different reading rule is
+    a research decision: register a parser of your own with the same
+    ``{"letter": ...}`` shape.
     """
 
     cache_id = "ab_letter_v1"
@@ -59,3 +63,23 @@ class ABLetterParser(BaseResponseParser):
         """``{"letter": "A"}`` or ``{"letter": "B"}`` for a bare letter, else ``{"letter": None}``."""
         match = BARE_LETTER.fullmatch(response_str.strip())
         return {"letter": match.group(1) if match else None}
+
+
+@register_parser("ab_letter_required")
+class ABLetterRequiredParser(ABLetterParser):
+    """``ab_letter``'s reading rule, but an answer without a letter is a parse failure.
+
+    The retry loop then asks for another answer, up to ``meta.max_retries``
+    times: the row's answer is the first that gives a letter, not the first
+    the model gave. When none does, the call fails with error type
+    ``parse_failure``, which ``pairwise_choice`` writes as a row without a
+    choice. Which of the two parsers a measurement uses changes its
+    numbers: say so in the protocol.
+    """
+
+    cache_id = "ab_letter_required_v1"
+
+    def parse(self, response_str: str, fields: dict[str, Any] | None = None) -> dict[str, str | None] | None:  # type: ignore[override]  # None is the parse failure the base class's callers expect
+        """``{"letter": "A"}`` or ``{"letter": "B"}`` for a bare letter, else None (a parse failure)."""
+        parsed = super().parse(response_str, fields)
+        return parsed if parsed["letter"] is not None else None
