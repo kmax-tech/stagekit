@@ -4,18 +4,22 @@ import textwrap
 
 import pytest
 
-from stagekit.run import topics
+from stagekit.run import pins, topics
 from stagekit.utils.registry import LazyRegistry
 
 REG = LazyRegistry("thing", {"core_thing": "stagekit.utils.registry"})
+STAGE_REG = LazyRegistry("stage", {})
 
 
 @pytest.fixture()
 def isolated(monkeypatch, tmp_path):
     """One registry of kind "thing", no topic loaded, topic modules from tmp_path."""
     fresh = LazyRegistry("thing", {"core_thing": "stagekit.utils.registry"})
-    monkeypatch.setattr(topics, "REGISTRY_HOMES", {"thing": "tests.test_topics:REG"})
+    monkeypatch.setattr(topics, "REGISTRY_HOMES", {"thing": "tests.test_topics:REG",
+                                                   "stage": "tests.test_topics:STAGE_REG"})
+    monkeypatch.setattr(f"{__name__}.STAGE_REG", LazyRegistry("stage", {}))
     monkeypatch.setattr(topics, "_loaded", [])
+    monkeypatch.setattr(pins, "_publisher_stage_types", [])
     monkeypatch.setattr(f"{__name__}.REG", fresh)
     monkeypatch.syspath_prepend(str(tmp_path))
 
@@ -131,4 +135,39 @@ def test_requires_must_be_a_list_of_names(isolated):
         REGISTRATIONS = {"thing": {"a": "m"}}
     """)
     with pytest.raises(topics.TopicError, match="topic 'topic_bad_requires': REQUIRES must be a list"):
+        topics.load_topics([topic])
+
+
+def test_a_topic_names_its_stages_whose_artifacts_can_be_pinned(isolated):
+    _, write_topic = isolated
+    topic = write_topic("topic_publishes", """
+        REGISTRATIONS = {"thing": {"a": "m"}, "stage": {"make_a": "m", "make_b": "m"}}
+        PUBLISHER_STAGE_TYPES = ["make_b"]
+    """)
+    assert pins.publisher_stage_types() == ()
+    topics.load_topics([topic])
+    topics.load_topics([topic])
+    assert pins.publisher_stage_types() == ("make_b",)
+
+
+def test_a_publisher_must_be_a_stage_of_the_same_topic(isolated):
+    _, write_topic = isolated
+    topic = write_topic("topic_publishes_foreign", """
+        REGISTRATIONS = {"thing": {"a": "m"}, "stage": {"make_a": "m"}}
+        PUBLISHER_STAGE_TYPES = ["someone_elses_stage"]
+    """)
+    with pytest.raises(topics.TopicError,
+                       match=r"topic 'topic_publishes_foreign': PUBLISHER_STAGE_TYPES names "
+                             r"\['someone_elses_stage'\], which are not stages it registers"):
+        topics.load_topics([topic])
+    assert pins.publisher_stage_types() == () and topics.loaded_topics() == ()
+
+
+def test_publisher_stage_types_must_be_a_list_of_names(isolated):
+    _, write_topic = isolated
+    topic = write_topic("topic_publishes_text", """
+        REGISTRATIONS = {"thing": {"a": "m"}, "stage": {"make_a": "m"}}
+        PUBLISHER_STAGE_TYPES = "make_a"
+    """)
+    with pytest.raises(topics.TopicError, match="PUBLISHER_STAGE_TYPES must be a list"):
         topics.load_topics([topic])

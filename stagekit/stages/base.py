@@ -92,7 +92,8 @@ class PipelineStage:
     provides_artifacts: List[str] = []
     # Artifacts of this stage that may cross the run boundary, i.e. be
     # pinned as another pipeline's input: {artifact_field: filename}.
-    # Read by stagekit/run/pins.py (contributors: its PUBLISHER_STAGE_TYPES);
+    # Read by stagekit/run/pins.py for the stage types a loaded topic names
+    # in its PUBLISHER_STAGE_TYPES;
     # the filename is the artifact's name in a `pin --list`/copy, unique
     # across all publishers.
     publishes: dict = {}

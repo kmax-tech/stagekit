@@ -23,6 +23,12 @@ names; those are loaded first::
 So a config (also the stored config of an earlier run) that names only the
 requiring topic still gets both, and each topic's map holds its own
 modules only.
+
+A topic whose stages write artifacts another run may read through a pin
+names those stage types in ``PUBLISHER_STAGE_TYPES``; what each of them
+publishes is the stage class's ``publishes`` (stagekit/run/pins.py)::
+
+    PUBLISHER_STAGE_TYPES = ["casa_intervene", "casa_score"]
 """
 
 from __future__ import annotations
@@ -30,6 +36,7 @@ from __future__ import annotations
 import importlib
 from collections.abc import Sequence
 
+from stagekit.run.pins import add_publisher_stage_types
 from stagekit.utils.registry import LazyRegistry
 
 #: registry kind (as a topic writes it: lower-case words separated by
@@ -78,9 +85,11 @@ def load_topics(topics: Sequence[str]) -> None:
         TopicError: If a topic cannot be imported, has no
             ``REGISTRATIONS``, has a ``REQUIRES`` that is not a list of
             names, requires a topic that requires it back, registers
-            under a kind no registry has, or maps a name that another
-            topic or the framework maps elsewhere. The message names the
-            topic, and for a required topic the one that required it.
+            under a kind no registry has, maps a name that another
+            topic or the framework maps elsewhere, or names in
+            ``PUBLISHER_STAGE_TYPES`` something that is not a list of its
+            own stage names. The message names the topic, and for a
+            required topic the one that required it.
     """
     for topic in topics:
         _load_topic(topic, required_by=())
@@ -121,6 +130,16 @@ def _load_topic(topic: str, *, required_by: tuple[str, ...]) -> None:
             f"topic '{topic}' registers under {unknown}, which no registry knows "
             f"(registries: {sorted(REGISTRY_HOMES)})"
         )
+    publishers = getattr(module, "PUBLISHER_STAGE_TYPES", [])
+    if not isinstance(publishers, list) or not all(isinstance(s, str) for s in publishers):
+        raise TopicError(
+            f"topic '{topic}': PUBLISHER_STAGE_TYPES must be a list of stage names, got {publishers!r}"
+        )
+    foreign = sorted(set(publishers) - set(registrations.get("stage", {})))
+    if foreign:
+        raise TopicError(
+            f"topic '{topic}': PUBLISHER_STAGE_TYPES names {foreign}, which are not stages it registers"
+        )
     # All conflicts first, so a refused topic leaves no registry half-extended.
     for kind, entries in registrations.items():
         taken = registry_of(kind).conflicts(entries)
@@ -131,6 +150,7 @@ def _load_topic(topic: str, *, required_by: tuple[str, ...]) -> None:
             )
     for kind, entries in registrations.items():
         registry_of(kind).add_modules(entries, topic=topic)
+    add_publisher_stage_types(publishers)
     _loaded.append(topic)
 
 

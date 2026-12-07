@@ -495,13 +495,11 @@ class TestScoreStage:
 
 
 class TestPinWiring:
-    def test_casa_publishers_declare_unique_filenames_the_core_knows(self):
-        """The core names the stage types that publish (stagekit/run/pins.py);
-        ``publish_filenames`` itself needs every topic in that list loaded,
-        so here the two CASA entries are checked on their own."""
-        from stagekit.run.pins import PUBLISHER_STAGE_TYPES
+    def test_the_topic_names_the_two_stages_that_publish(self):
+        """What the names resolve to in a project: tests/test_casa_topic.py."""
+        import stagekit_casa
 
-        assert {"casa_intervene", "casa_score"} <= set(PUBLISHER_STAGE_TYPES)
+        assert stagekit_casa.PUBLISHER_STAGE_TYPES == ["casa_intervene", "casa_score"]
         assert CasaInterveneStage.publishes == {"units": "casa_units.json"}
         assert CasaScoreStage.publishes == {"casa_scores": "casa_scores.json"}
 

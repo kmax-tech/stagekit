@@ -24,6 +24,9 @@ them does not know which one ran. Why the port looks the way it does:
 NOTES.md, "CASA subsystem".
 """
 
+#: stages whose artifacts another run may read through a pin (stagekit/run/pins.py)
+PUBLISHER_STAGE_TYPES = ["casa_intervene", "casa_score"]
+
 REGISTRATIONS = {
     "stage": {
         "casa_claim_extract": "stagekit_casa.claims",

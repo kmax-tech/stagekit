@@ -179,8 +179,8 @@ runtime), and a failure is always loud.
    `required_enrichments`, `provides_artifacts` /
    `provides_enrichments`, `_upstream_field`, and `publishes`
    ({field: filename}) if the stage's artifacts may be pinned as another
-   pipeline's input (`stagekit/run/pins.py`, contributors listed in its
-   `PUBLISHER_STAGE_TYPES`). The DAG executor and the
+   pipeline's input (`stagekit/run/pins.py`; the topic module names the
+   stage type in its `PUBLISHER_STAGE_TYPES`). The DAG executor and the
    preflight can only validate what is declared. Use the dynamic
    `get_provides_*` overrides ONLY when the key genuinely depends on
    resolved config (e.g. llm_task name) — never for convenience.

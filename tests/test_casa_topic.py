@@ -39,6 +39,31 @@ def test_every_registered_name_resolves_after_loading_the_topic():
     }
 
 
+_PIN_NAMES = """
+import json
+from stagekit.run import pins
+from stagekit.run.topics import load_topics
+before = pins.publisher_stage_types()
+load_topics(["stagekit_casa"])
+print(json.dumps({"before": before, "names": pins.publish_filenames()}))
+"""
+
+
+def test_a_project_with_this_topic_alone_can_list_what_it_may_pin():
+    """The framework names no topic's stages: without a topic nothing
+    publishes, with CASA alone its two artifacts and the baseline role do."""
+    result = subprocess.run([sys.executable, "-c", _PIN_NAMES], cwd="/", capture_output=True,
+                            text=True, check=False)
+    assert result.returncode == 0, result.stderr[-2000:]
+    report = json.loads(result.stdout.strip().splitlines()[-1])
+    assert report["before"] == []
+    assert report["names"] == {
+        "casa_intervene.units": "casa_units.json",
+        "casa_score.casa_scores": "casa_scores.json",
+        "baseline.predictions": "predictions.json",
+    }
+
+
 def test_every_prompt_file_is_registered_and_shipped():
     """A template file nobody registers, or a registered one missing from the
     package data, would only show in an installed copy."""

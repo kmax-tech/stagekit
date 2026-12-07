@@ -48,6 +48,7 @@ import getpass
 import logging
 import os
 import tempfile
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -78,18 +79,23 @@ class PinNotFoundError(PinError, LookupError):
 
 # Stage types whose `publishes` declaration ({field: filename}) marks
 # artifacts that cross the run boundary. WHAT each stage publishes is
-# declared on the stage class; this list only names the contributors.
-PUBLISHER_STAGE_TYPES = [
-    "counterfactual_generate",
-    "counterfactual_extract",
-    "counterfactual_evaluate",
-    "bayes_generate",
-    "tournament_scenario_sample",
-    "tournament_pair_judge",
-    "bt_score",
-    "casa_intervene",
-    "casa_score",
-]
+# declared on the stage class; WHICH stages publish, each topic says for
+# its own stages (``PUBLISHER_STAGE_TYPES`` on the topic module, added
+# when stagekit/run/topics.py loads the topic). The framework names none.
+_publisher_stage_types: list[str] = []
+
+
+def add_publisher_stage_types(stage_types: Sequence[str]) -> None:
+    """Add a loaded topic's publishing stage types; a known one is not added twice."""
+    for stage_type in stage_types:
+        if stage_type not in _publisher_stage_types:
+            _publisher_stage_types.append(stage_type)
+
+
+def publisher_stage_types() -> tuple[str, ...]:
+    """The stage types of the loaded topics whose artifacts may be pinned, in load order."""
+    return tuple(_publisher_stage_types)
+
 
 # Baseline pipelines: whichever of these stages ran, its predictions are
 # pinned under ONE role key — consumers address a baseline by the method
@@ -150,7 +156,7 @@ def _publisher_fields() -> list[tuple[str, str, str]]:
     from stagekit.pipeline.registry import get_stage_fn
 
     entries = []
-    for stage_type in PUBLISHER_STAGE_TYPES:
+    for stage_type in publisher_stage_types():
         publishes = getattr(get_stage_fn(stage_type), "publishes", {}) or {}
         for field_name, filename in publishes.items():
             entries.append((stage_type, f"{stage_type}.{field_name}", filename))
@@ -512,8 +518,9 @@ def build_pin(
     artifacts = pinnable_artifacts(run_dir)
     if not artifacts:
         raise PinError(
-            f"cannot pin: {run_dir} offers no pinnable artifact (publisher stages: "
-            f"{PUBLISHER_STAGE_TYPES}; baseline stages: {list(BASELINE_PREDICTION_STAGES)})"
+            f"cannot pin: {run_dir} offers no pinnable artifact (publisher stages of the "
+            f"loaded topics: {list(publisher_stage_types())}; baseline stages: "
+            f"{list(BASELINE_PREDICTION_STAGES)})"
         )
 
     try:
