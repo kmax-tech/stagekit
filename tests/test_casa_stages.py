@@ -563,9 +563,18 @@ class TestScoreStage:
         m = result.metrics
         # r2 (gold non-fallacy) has no claims -> counted as wrong in the all-items numbers
         assert m["n_items_all"] == 3 and m["n_items_scored"] == 2
+        assert m["n_items_unlabelled"] == 0
         assert m["accuracy_all_items"] == round(2 / 3, 4)
         assert m["macro_f1_all_items"] == round(macro_f1([1, 0, 0], [1, 1, 0]), 4)
         assert m["unit_yield"] == 1.0 and m["count"] == 2
+
+    def test_items_without_a_readable_label_are_counted_not_just_dropped(self):
+        records = [*RECORDS, {"id": "r9", "text": "no label here"},
+                   {"id": "r8", "text": "odd label", "labels": {"fallacy_status": "maybe"}}]
+        metrics = CasaScoreStage._all_items_metrics(
+            records, [{"id": "r1", "type": {"fallacy_status": "fallacy"}}])
+        assert metrics["n_items_all"] == 3
+        assert metrics["n_items_unlabelled"] == 2
 
     def test_config_rules(self):
         base = {"claims_artifact": "casa_claim_extract.claims", "units_artifact": "casa_intervene.units",

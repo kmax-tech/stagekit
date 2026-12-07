@@ -111,6 +111,12 @@ class CasaInterveneStage(LLMWorkflowStage):
     before the other premises in the sampling prompt and is copied into
     the entry's units; it is never negated or revised in.
 
+    Metrics: ``n_premise_stages`` and ``negation_unchanged_stages`` count
+    (argument, premise) pairs — the lab's word for the unit contexts are
+    sampled for, not pipeline stages. A call that failed, or succeeded
+    with an empty value, is a skip here (``not r.value``); the framework's
+    own generate stages drop only a value that is None.
+
     Artifacts: ``units`` (one per (item, premise, context), each carrying the
     raw sampling response of its stage — the diff against another run needs
     the bytes, not only the parsed contexts) and ``skipped``

@@ -90,3 +90,29 @@ class TestDeclaredNamesResolve:
         with pytest.raises(ValueError, match=r"Stage 'first' \(unknown_parser\) declares "
                                              r"uses_parsers=\[..., 'no_such_parser', ...\]"):
             PipelineExecutor._validate_prompt_parser_declarations(ex)
+
+
+class TestUpstreamArtifact:
+    """resolve_upstream_artifact reads the ONE dependency's field."""
+
+    def _ctx(self, depends_on, artifacts):
+        from stagekit.stages.base import StageContext
+
+        return StageContext(cfg=AppConfig(), artifacts=artifacts,
+                            stage_cfg=_stage("reader", "consumer", depends_on), stage_dir=None)
+
+    def test_one_dependency(self):
+        class Reader(PipelineStage):
+            _upstream_field = "rows"
+
+        assert Reader().resolve_upstream_artifact(self._ctx(["producer"], {"producer.rows": [1]})) == [1]
+
+    @pytest.mark.parametrize("deps", [[], ["producer", "other"]])
+    def test_none_or_several_dependencies_are_refused(self, deps):
+        """With two, the first one's artifact would be read without a word."""
+        class Reader(PipelineStage):
+            _upstream_field = "rows"
+
+        with pytest.raises(ValueError, match="exactly one dependency"):
+            Reader().resolve_upstream_artifact(
+                self._ctx(deps, {"producer.rows": [1], "other.rows": [2]}))

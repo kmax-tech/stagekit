@@ -12,6 +12,18 @@ says each is checked); ``premise_rule`` makes that choice a parameter:
 ``any_insufficient`` (CASA's released code: one failing premise fails the
 argument) or ``majority`` over the premise votes.
 
+Names, where they could be misread. ``ps_mean`` stands at two levels: in
+``per_premise`` it is the estimand above; on the item it is the mean of
+those per-premise values (``ps_min`` their minimum). The verdict
+``pred_vote`` reads neither — it comes from the votes — so a threshold
+fitted on the item's ``ps_mean`` is a second decision rule, not a tuned
+version of CASA's. In the metric names ``premise_stages``,
+``stages_short``, ``stages_duplicate_context`` and
+``stages_negation_unchanged``, a "stage" is one (argument, premise) pair,
+the unit CASA samples contexts for — not a pipeline stage. The names are
+those of the lab run and of the registered protocol in fallacy-detection
+(PROTOCOL-casa-repro.md), which is why they are kept.
+
 Two denominators in the metrics: ``eval_predictions`` scores the items
 that got a verdict (lab convention, n=196 on BIG-bench); ``*_all_items``
 here counts skipped items as wrong (the paper scores every item).
@@ -396,21 +408,29 @@ class CasaScoreStage(PipelineStage):
 
     @staticmethod
     def _all_items_metrics(data: list[dict], predictions: list[dict]) -> dict:
-        """The second denominator: every gold-labelled item, skips count as wrong."""
+        """The second denominator: every gold-labelled item, skips count as wrong.
+
+        An item whose label cannot be read (none, or a value outside the
+        binary scheme) is in neither denominator; ``n_items_unlabelled``
+        says how many there are.
+        """
         pred_by_id = {p["id"]: get_binary_label(p["type"]) for p in predictions}
         y_true, y_pred = [], []
+        n_unlabelled = 0
         for rec in data:
             try:
                 gold = get_binary_label(rec.get("labels", {}))
             except (KeyError, ValueError):
+                n_unlabelled += 1
                 continue
             y_true.append(gold)
             y_pred.append(pred_by_id.get(rec["id"], 1 - gold))
         if not y_true:
-            return {"n_items_all": 0}
+            return {"n_items_all": 0, "n_items_unlabelled": n_unlabelled}
         acc = sum(1 for t, p in zip(y_true, y_pred) if t == p) / len(y_true)
         return {
             "n_items_all": len(y_true),
+            "n_items_unlabelled": n_unlabelled,
             "n_items_scored": sum(1 for rec in data if rec.get("id") in pred_by_id),
             "accuracy_all_items": round(acc, 4),
             "macro_f1_all_items": round(macro_f1(y_true, y_pred), 4),

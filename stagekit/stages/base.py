@@ -379,10 +379,19 @@ class PipelineStage:
     def resolve_upstream_artifact(self, ctx: StageContext) -> Any:
         """Return the value of the upstream artifact declared by ``_upstream_field``.
 
-        Safe to call after ``validate()`` has passed.
+        The artifact is ``<the one dependency>.<_upstream_field>``. The
+        executor checks the same at DAG build (``_validate_artifact_contracts``);
+        the check here holds for a stage run without it.
+
+        Raises:
+            ValueError: If the stage does not have exactly one dependency.
         """
-        deps = ctx.stage_cfg.depends_on
-        assert deps, f"resolve_upstream_artifact requires depends_on (stage: {ctx.stage_cfg.name})"
+        deps = ctx.stage_cfg.depends_on or []
+        if len(deps) != 1:
+            raise ValueError(
+                f"stage '{ctx.stage_cfg.name}': _upstream_field='{self._upstream_field}' needs "
+                f"exactly one dependency, got {list(deps)}"
+            )
         key = f"{deps[0]}.{self._upstream_field}"
         return ctx.artifacts[key]
 
