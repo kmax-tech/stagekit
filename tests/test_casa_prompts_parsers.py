@@ -17,6 +17,7 @@ from pathlib import Path
 import pytest
 
 import stagekit_casa.prompts  # noqa: F401 — registers the four prompts
+from stagekit.parsers.base import ParserContractError
 from stagekit.parsers.registry import PARSER_REGISTRY
 from stagekit.prompts.base import PromptRenderer
 from stagekit.prompts.registry import PROMPT_REGISTRY
@@ -141,8 +142,14 @@ class TestConclusionIndexParser:
         assert self._parse("The conclusion is the second one.") == {"index": None}
 
     def test_n_claims_required(self):
-        with pytest.raises(ValueError):
+        """The stage's error, not the answer's: the call path does not retry it
+        (tests/test_llm_retry_loop.py, TestParserCalledWrongly)."""
+        with pytest.raises(ParserContractError, match="needs 'n_claims' in fields"):
             PARSER_REGISTRY.get("casa_conclusion_index")().parse("Conclusion: 1", {})
+
+    def test_n_required_for_the_context_lines(self):
+        with pytest.raises(ParserContractError, match="needs 'n' in fields"):
+            PARSER_REGISTRY.get("casa_context_lines")().parse("a context line here", {})
 
 
 class TestContextLinesParser:

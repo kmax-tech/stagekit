@@ -18,7 +18,7 @@ from stagekit.models.backends.factory import (
     BACKEND_CONDITIONAL_FIELDS, BACKEND_REGISTRY, backend_consumes, counts_toward_identity,
 )
 from stagekit.models.backends.factory import build_backend
-from stagekit.parsers.base import BaseResponseParser
+from stagekit.parsers.base import BaseResponseParser, ParserContractError
 from stagekit.parsers.repair import AnswerRefusedError, AnswerRepair
 from stagekit.prompts.base import PromptTemplate, PromptRenderer
 from stagekit.models.llm_cache import LLMCache
@@ -646,6 +646,10 @@ class LLMBaseModel(BaseModel, ABC):
                 f"{attempt}): {e}"
             )
             logger.error("Refused: %s", error)
+        except ParserContractError:
+            # The caller's error, the same for every item: not an answer
+            # to ask again (propagated by _single_attempt).
+            raise
         except Exception as e:
             error = str(e)
 
@@ -793,11 +797,12 @@ class LLMBaseModel(BaseModel, ABC):
                 finish_reason=finish_reason, repair=repair,
             )
 
-        except (CacheCorruptionError, CacheMiss):
+        except (CacheCorruptionError, CacheMiss, ParserContractError):
             # Infrastructure failure, not an LLM failure: retrying cannot
             # help, and every item hitting the shard would fail the same
             # way. Propagate so the batch aborts fail-fast. CacheMiss: the
             # replay stand-in was called, which _execute_llm_call rules out.
+            # ParserContractError: the parser lacks a field it needs.
             raise
         except Exception as e:
             error_type = self._classify_backend_error(e)

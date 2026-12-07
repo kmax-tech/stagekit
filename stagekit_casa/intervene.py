@@ -29,7 +29,7 @@ from stagekit.config.classes import AppConfig, PipelineStageConfig
 from stagekit.models.base import LLMCallResult
 from stagekit.pipeline.registry import register_stage
 from stagekit.stages.base import LLMWorkflowStage, StageContext, StageResult
-from stagekit_casa.checks import count_reasons
+from stagekit_casa.checks import count_reasons, failure_of
 from stagekit_casa.schemas import CASA_SKIPPED, CASA_UNITS
 
 logger = logging.getLogger(__name__)
@@ -201,7 +201,7 @@ class CasaInterveneStage(LLMWorkflowStage):
                 meta = job["meta"]
                 if not r.success or not r.value:
                     skipped.append({"id": meta["id"], "premise_index": meta["premise_index"],
-                                    "reason": "llm_failed"})
+                                    "reason": "llm_failed", **failure_of(r)})
                     continue
                 contexts = r.value.get("contexts") or []
                 if not contexts:
@@ -229,7 +229,7 @@ class CasaInterveneStage(LLMWorkflowStage):
         for (meta, k, context), r in zip(revise_meta, revise_results):
             if not r.success or not r.value:
                 skipped.append({"id": meta["id"], "premise_index": meta["premise_index"],
-                                "unit_index": k, "reason": "revision_failed"})
+                                "unit_index": k, "reason": "revision_failed", **failure_of(r)})
                 continue
             units.append({
                 **meta, "unit_index": k, "n_requested": n_contexts,

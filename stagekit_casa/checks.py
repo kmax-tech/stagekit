@@ -1,6 +1,7 @@
 """Helpers the CASA stages share: a config check, the skip count, the NLI label check."""
 
 from stagekit.config.classes import PipelineStageConfig
+from stagekit.models.base import LLMCallResult
 
 
 def artifact_prefix_errors(stage_cfg: PipelineStageConfig, keys: list[str]) -> list[str]:
@@ -35,6 +36,18 @@ def count_reasons(skipped: list[dict]) -> dict[str, int]:
     for s in skipped:
         counts[s["reason"]] = counts.get(s["reason"], 0) + 1
     return counts
+
+
+def failure_of(result: LLMCallResult) -> dict[str, str | None]:
+    """What a skip record keeps of a failed call, so the skip says why.
+
+    Returns:
+        ``error_type`` (``parse_failure``: the answer came and could not
+        be read; any other value: no usable answer came, e.g. ``timeout``)
+        and ``error``, the last message. Both None when the call succeeded
+        with an empty value.
+    """
+    return {"error_type": result.error_type, "error": result.error}
 
 
 #: The two labels CASA's vote and its estimand read (MNLI names, lowercased).

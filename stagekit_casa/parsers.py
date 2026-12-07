@@ -7,6 +7,10 @@ lab — the parsed contexts become the next prompt's text, so any
 difference here would show up in the item-wise diff against the lab
 run. The third fixes a lab bug on purpose (see ``RevisionParser``).
 
+A parser called without a field it needs raises ``ParserContractError``:
+that is the stage's error, the same for every item, and ends the batch
+instead of being retried as an unreadable answer.
+
 None of these parsers returns None. A None means "retry" to the call
 path (``meta.max_retries``, default 10), and at temperature 0 a redraw
 of the same prompt is the same answer — ten wasted calls per unreadable
@@ -17,7 +21,7 @@ stage turns it into a skip with a reason (skips are data).
 import logging
 import re
 
-from stagekit.parsers.base import BaseResponseParser
+from stagekit.parsers.base import BaseResponseParser, ParserContractError
 from stagekit.parsers.registry import register_parser
 
 logger = logging.getLogger(__name__)
@@ -119,7 +123,7 @@ class ConclusionIndexParser(BaseResponseParser):
 
     def parse(self, response_str: str, fields=None):
         if not fields or "n_claims" not in fields:
-            raise ValueError("ConclusionIndexParser needs 'n_claims' in fields")
+            raise ParserContractError("ConclusionIndexParser needs 'n_claims' in fields")
         return {"index": parse_conclusion_index(response_str, int(fields["n_claims"]))}
 
 
@@ -141,7 +145,7 @@ class ContextLinesParser(BaseResponseParser):
 
     def parse(self, response_str: str, fields=None):
         if not fields or "n" not in fields:
-            raise ValueError("ContextLinesParser needs 'n' in fields")
+            raise ParserContractError("ContextLinesParser needs 'n' in fields")
         return {"contexts": parse_context_lines(response_str, int(fields["n"])),
                 "response": response_str}
 

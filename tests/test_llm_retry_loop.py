@@ -18,6 +18,7 @@ import pytest
 import stagekit.models.base as base_module
 from stagekit.models.backends.backends_base import Answer, BackendContractError
 from stagekit.models.base import LLMBaseModel
+from stagekit.parsers.base import ParserContractError
 from tests.llm_harness import FakeBackend, FakeParser, HarnessModel
 
 #: Message -> error type, for errors the loop must give up on.
@@ -270,3 +271,27 @@ class TestBackoffSemantics:
         assert result.success is True
         assert result.attempts == 2
         assert len(sleeps) == 1
+
+
+class TestParserCalledWrongly:
+    """A parser that lacks a field it needs fails the same way for every
+    item and every attempt: it is the caller's error, not the answer's."""
+
+    def test_it_stops_the_batch_instead_of_being_retried(self):
+        backend = FakeBackend()
+        parser = FakeParser(script=[ParserContractError("parser needs 'n' in fields")])
+        model = HarnessModel(backend=backend, parser=parser)
+        with pytest.raises(ParserContractError, match="needs 'n' in fields"):
+            _call(model, max_retries=5)
+        assert backend.calls == 1
+
+    def test_any_other_parser_exception_is_still_an_unreadable_answer(self):
+        """Contrast: a parser raising on what the model wrote is retried, and
+        the result carries the parser's message."""
+        backend = FakeBackend()
+        parser = FakeParser(script=[ValueError("no JSON object in answer")] * 3)
+        model = HarnessModel(backend=backend, parser=parser)
+        result = _call(model, max_retries=2)
+        assert backend.calls == 3
+        assert result.success is False and result.error_type == "parse_failure"
+        assert "no JSON object in answer" in result.error

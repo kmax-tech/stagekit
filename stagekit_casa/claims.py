@@ -27,7 +27,7 @@ from stagekit.stages.base import (
     StageContext,
     StageResult,
 )
-from stagekit_casa.checks import count_reasons
+from stagekit_casa.checks import count_reasons, failure_of
 from stagekit_casa.schemas import CASA_CLAIMS, CASA_SKIPPED
 
 logger = logging.getLogger(__name__)
@@ -155,7 +155,7 @@ class CasaClaimExtractStage(LLMWorkflowStage):
         entries = []
         for (rid, text, claims), r in zip(task_meta, results):
             if not r.success or not r.value:
-                skipped.append({"id": rid, "reason": "llm_failed"})
+                skipped.append({"id": rid, "reason": "llm_failed", **failure_of(r)})
                 continue
             idx = r.value.get("index")
             if idx is None:

@@ -67,6 +67,16 @@ def parse_json_lenient(
     return None
 
 
+class ParserContractError(Exception):
+    """The parser was called wrongly: a field it needs is missing from ``fields``.
+
+    Not a property of the model's answer. Every item and every attempt
+    would fail the same way, so the call path does not retry it and lets
+    it end the batch (``LLMBaseModel``), where any other exception from
+    ``parse`` counts as an unreadable answer and is asked again.
+    """
+
+
 class BaseResponseParser:
     """
     Flexible base class for all parsers.
