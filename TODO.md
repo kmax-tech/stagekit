@@ -75,6 +75,15 @@ Muster: Verb nach „said“ („saided“, „doeslike“, „dohave“), typog
 
 - Das `codex_cli`-Backend ist nicht darauf geprüft, ob `codex exec` die Nutzerdatei `~/.codex/AGENTS.md` mitschickt, so wie das Claude-CLI es mit `~/.claude/CLAUDE.md` tat (`NOTES.md`, 2026-12-07).
 
+### Beim Benutzen aus `stagekit-testing` aufgefallen (7./8.12.), nicht behoben
+
+- Ohne Cache (`meta.enable_cache=false`) wird auch nichts gespeichert: Ein Lauf mit neuen Antworten, der abbricht, beginnt von vorn. Es fehlt eine Betriebsart „nicht lesen, aber schreiben“ (`CACHE_MODES` kennt `normal` und `replay`).
+- Der Verneiner meldet selbst „Sentence not supported. Output might be arbitrary.“ (Log der BIG-bench-Läufe, 8.12.). `casa_intervene` zählt diese Warnung nicht; sie wäre neben den erfundenen Wörtern ein zweites Signal für auffällige Verneinungen.
+- `casa_estimate` fragt bei jedem Lauf huggingface.co nach dem NLI-Modell, obwohl es im lokalen Cache liegt (Log: `GET https://huggingface.co/api/models/facebook/bart-large-mnli`). Auf einem Knoten ohne Internet ist das Verhalten nicht geprüft.
+- Wählt die Konfiguration die Chat-Leser, stehen die beiden Standard-Leser von `casa_intervene` (`uses_parsers`) trotzdem im Instrument-Abbild und in der Laufkennung, obwohl der Lauf sie nicht benutzt.
+- Ein Aufruf, der nach ausschließlich leeren Antworten endgültig scheitert, meldet weiter `finish_reason: unknown` (`stagekit/models/base.py`, Fehlerpfad nach der Schleife).
+- Ein Projekt braucht ein eigenes Startskript; das von fallacy-detection hat 300 Zeilen, das Testprojekt kam mit 70 aus. Ein kleines mitgeliefertes Kommando (prüfen, laufen lassen) würde den Einstieg für ein zweites Projekt verkürzen.
+
 ### Audit 2026-12-07
 
 Alle zehn Punkte des Registers `dev/AUDIT-2026-12-07.md` sind am 7.12. bearbeitet; der Abschnitt „Stand der Behebung“ dort nennt je Befund den Commit. `dev/check` (ruff, pyright, pytest) läuft als Hook vor jedem Commit und ist grün (660 Tests). Offen geblieben:
