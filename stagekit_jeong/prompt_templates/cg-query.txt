@@ -1,0 +1,10 @@
+I'll give you an argument and its counterargument. An argument consists of a claim and one or more premises. Create one question that analyzes the argument based on the counterargument rather than directly asking whether the argument is fallacious.
+
+Input:
+Claim: "$claim"
+Premises: "$premises"
+Counterargument: $augmentation
+
+Return only JSON:
+{"query": "<question>"}
+No code fences. No text outside JSON.

@@ -87,6 +87,16 @@ Offen daraus:
 - ~~`stagekit/run/pins.py` nennt Stufennamen von Themen im Kern~~ — behoben am 7.12. (`89633a0`): Jedes Thema nennt seine Stufen, deren Ergebnisse ein anderer Lauf übernehmen darf, selbst (`PUBLISHER_STAGE_TYPES` am Themenmodul); mit `stagekit_casa` allein lassen sich die beiden CASA-Ergebnisse festhalten. fallacy-detection nennt seine sieben (dort `7269fffe`), `scripts.pin --list` zeigt 44 Einträge, keiner defekt.
 - ~~`BASELINE_PREDICTION_STAGES` in `stagekit/run/pins.py` nennt vier Stufennamen aus fallacy-detection~~ — behoben am 7.12.: Auch diese Liste steht jetzt am Themenmodul; ein Projekt mit eigenen Baseline-Stufen nennt sie dort und kann deren Vorhersagen unter `baseline.predictions` festhalten. In fallacy-detection geprüft: alle 18 festgehaltenen Baseline-Läufe bieten dieselbe Datei mit derselben Prüfsumme an wie ihr Eintrag, darunter die sechs mit dem alten Stufennamen `ex_combined_binary`.
 
+## Themenpaket `stagekit_jeong` — gebaut am 8.12., nicht gelaufen
+
+Entschieden von Max am 8.12.: CASA und die Kette nach Jeong, Jang & Park (2025) kommen als Pakete aus stagekit ins Paper-Labor `/Users/max/projects/argmining27-paper`, nicht als Kopie. Das Paket hat drei Stufen (`jeong_augment`, `jeong_query`, `jeong_classify`) und zwei Varianten (`cg` Gegenargument, `ex` Erklärung); Beschreibung und Beispiel-Pipeline in `README.md`. Die Prompts sind aus `/Users/max/projects/fallacy-detection/src/prompts/explanation/` übernommen (gerenderter Text unverändert) und per Prüfsumme festgehalten. Ein Hintergrundfeld der Daten (`background_field`) steht vor den Prämissen (Max, 8.12.: manche Daten haben eines). Geprüft: 39 Tests in `tests/test_jeong_stages.py` und `tests/test_jeong_topic.py`; drei absichtliche Fehler in `stages.py` machten je einen Test rot. Offen:
+
+- Kein Lauf mit einem Modell; er beginnt auf Ansage.
+- `/Users/max/projects/fallacy-detection` hat noch seine eigenen Stufen (`ex_query_generate`, `cg_query_generate` …). Umstellen auf das Paket und dort löschen, damit die Kette eine Heimat hat; erst wenn die BIG-bench-Läufe durch sind, weil dafür `pip install -e` in der gemeinsamen Umgebung nötig ist.
+- `stagekit_jeong/stages.py` importiert vier Helfer aus `stagekit_casa` (`count_reasons`, `failure_of`, `skip_metrics`, `given_parts`, `given_context`), die nicht CASA-eigen sind. Sie gehören ins Framework; verschieben erst nach den BIG-bench-Läufen (Sperre für `stagekit_casa/`).
+- Umgebungen, die stagekit editierbar installiert haben, kennen das neue Paket erst nach `pip install -e . --no-deps` (hier in `.venv` gemacht; in `/Users/max/projects/stagekit-testing/.venv` nicht, dort laufen Läufe).
+- Einbindung ins Paper-Labor (stagekit in `requirements.txt`, Themenliste, Bereich 05) macht die Sitzung, die dort den Plan führt.
+
 ## Notiert, nicht geplant
 
 ### Probe aus einem zweiten Projekt, 7.12.

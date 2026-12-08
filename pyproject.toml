@@ -44,13 +44,16 @@ casa = [
     "transformers>=4.57.1",
 ]
 
-# stagekit is the framework, stagekit_casa a topic shipped beside it; the
-# framework never imports it (tests/test_casa_topic.py).
+# stagekit is the framework; stagekit_casa and stagekit_jeong are topics
+# shipped beside it, which the framework never imports
+# (tests/test_casa_topic.py, tests/test_jeong_topic.py). stagekit_jeong
+# needs no extra.
 [tool.setuptools.packages.find]
 include = ["stagekit*"]
 
 [tool.setuptools.package-data]
 stagekit_casa = ["prompt_templates/*.txt"]
+stagekit_jeong = ["prompt_templates/*.txt"]
 
 [tool.ruff]
 extend-exclude = []

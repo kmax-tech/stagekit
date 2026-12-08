@@ -71,3 +71,36 @@ A chat model answers the same prompts with a Markdown heading, remarks after the
 `casa_context_lines_chat` drops headings, rules, introducing lines and what follows a closing rule. `casa_revision_chat` removes only frame it recognises (the heading "Revised Text", remarks such as "**Note:** …" at the end); a refusal, or an answer with any other frame, is a skip with its reason in `casa_intervene.skipped` (`revision_refusal`, `revision_unrecognized_frame`, `revision_empty`) and never reaches the NLI model. The premise is then scored on the units that remain. When an answer offers several versions of the revision ("**Option 1 (Subtle):** …, **Option 2 …**", or two texts with "**OR**" between them), the first is the revision: the choice goes by position, the unit carries `first_of_several` and the metric `revisions_first_of_several` counts them; an answer whose first version is not one paragraph stays a skip. The rules were read off answers of claude-haiku-4-5 (`tests/fixtures/casa/chat-answers-claude-haiku-4-5.jsonl`); answers of another model have to be read before its numbers are used. This is one more deviation from the published method: the prompts are unchanged, how an answer is read is not.
 
 A run is pinned with `python -m stagekit.run.pin <run_dir> <coordinate>` and the pins are listed with `--list`; the command loads the topics the project's config names. A topic says which of its stages write artifacts another run may read through a pin (`PUBLISHER_STAGE_TYPES` on the topic module; for CASA `casa_intervene` and `casa_score`), so a project with this topic alone can pin them. A topic with baseline stages names them the same way (`BASELINE_PREDICTION_STAGES`): whichever of them ran, its predictions are pinned under the one key `baseline.predictions`. CASA names none.
+
+### The query chain of Jeong et al. (`stagekit_jeong`): a three-call baseline, binary
+
+Jeong, Jang & Park (Findings of NAACL 2025) let the model first write a text about the argument, then turn that text into one question, then classify the argument by the question. The topic has two of the paper's three variants: `cg` (the text is a counterargument) and `ex` (an explanation). It needs no extra: `pip install stagekit`, and `topics: [stagekit_jeong]` in the project's config.
+
+| Stage            | What it does                                                        | Model calls    |
+|------------------|---------------------------------------------------------------------|----------------|
+| `jeong_augment`  | step 1: the counterargument to, or the explanation of, the argument | 1 per argument |
+| `jeong_query`    | step 2: one question made from that text                            | 1 per argument |
+| `jeong_classify` | step 3: `fallacy` or `non-fallacy`, by the question                 | 1 per argument |
+
+```yaml
+name: jeong-cg
+stages:
+  - name: jeong_augment
+    config_override:
+      variant: cg                    # or ex; the same in jeong_query
+      premises_field: premises       # a list of strings
+      claim_field: claim
+      background_field: background   # optional; stands before the premises
+  - name: jeong_query
+    depends_on: [jeong_augment]
+    config_override:
+      variant: cg
+  - name: jeong_classify
+    depends_on: [jeong_query]
+```
+
+`jeong_classify` writes a `predictions` artifact (`{"id", "type": {"fallacy_status": …}}`). An argument whose call failed or whose answer could not be read is in the stage's `skipped` artifact with the reason and has no prediction.
+
+**Deviations from the paper**, the same for both variants (`stagekit_jeong/prompts.py` quotes the source): the sentence "The text contains one of the following logical fallacies" is left out, because here that is what is to be decided; the label is `fallacy` / `non-fallacy` instead of a fallacy type; one argument per call, given as claim and premises, with a record's background before the premises; answers come as JSON. The goal variant and the paper's ranking of the three variants by confidence are not built. The paper's numbers are therefore no reference for this chain.
+
+Not run with a model yet (2026-12-08).

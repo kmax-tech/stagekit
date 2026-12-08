@@ -1,0 +1,11 @@
+Your task is to classify whether the argument is fallacious. An argument consists of a claim and one or more premises. The label can be "fallacy" or "non-fallacy". Please classify the argument based on the Query.
+
+Input:
+Claim: "$claim"
+Premises: "$premises"
+Query: $query
+
+Return only JSON:
+{"fallacy_status": "fallacy" | "non-fallacy"}
+
+No code fences. No text outside JSON.

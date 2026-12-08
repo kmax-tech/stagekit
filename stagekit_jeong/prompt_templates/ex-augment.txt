@@ -1,0 +1,9 @@
+I'll give you an argument. An argument consists of a claim and one or more premises. Analyze the argument.
+
+Input:
+Claim: "$claim"
+Premises: "$premises"
+
+Return only JSON:
+{"explanation": "<analysis>"}
+No code fences. No text outside JSON.
