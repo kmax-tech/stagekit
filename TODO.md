@@ -2,6 +2,16 @@
 
 Stand: 2026-12-07. Offene Arbeit; ein Punkt wird erst durch einen ausdrücklichen Auftrag zu Bauarbeit.
 
+## Stand 2026-12-08, 20:30 — Einstieg für die nächste Sitzung
+
+Neun CASA-Läufe auf BIG-bench-LFD laufen seit 15:15 losgelöst von jeder Sitzung (drei je Modell, Treiber `/Users/max/projects/stagekit-testing/stability/bigbench_repeats.sh`); fünf von neun fertig mit Exit 0, Ende geschätzt 22:30. Bis `/Users/max/projects/stagekit-testing/stability/runs-3x.tsv` neun Zeilen mit Exit 0 hat: nichts an `stagekit_casa/` oder `stagekit/models/` ändern, keine Anfragen an den vLLM-Proxy. Danach in dieser Reihenfolge:
+
+1. Auswerten: `cd /Users/max/projects/stagekit-testing && .venv/bin/python stability/compare_runs.py stability/runs-3x.tsv`, echte Ausfallzeilen lesen, Ergebnis in die README dort (Abschnitt nach „Two full runs per model on BIG-bench-LFD“). Erster fertiger Lauf: DeepSeek 0,72 Trefferquote, 197 Urteile, 19 leere Überarbeitungen mit `finish_reason: length`.
+2. Umzug nach `stagekit-topics` (Abschnitt unten, fünf Schritte).
+3. Durchsatzmessung je Modell mit 32, 64, 128, 256 gleichzeitigen Anfragen, auf Ansage von Max (Abschnitt „Parallelität“ unten; Skript im Worktree `/Users/max/projects/argmining27-paper-throughput`, Zweig `throughput-levels`, Commit `f1499d9`, nicht gemergt).
+
+Bei Max: `git push` hier (5 Commits vor `origin`); `scp` von `swap-models.toml` und `swap_proxy.py` aufs Cluster nach den Läufen; Repo `stagekit-topics` auf GitHub anlegen. Nicht gelaufen mit einem Modell: `stagekit_jeong` und die CG-Kette in `/Users/max/projects/fallacy-detection` (Commit `abdbf7cf`).
+
 ## Funde der Probe unter labkit vom 29.11.
 
 Grundlage: labkit-Notiz `/Users/max/projects/labkit/docs/notes/2026-11-29-stagekit-trial.md` (mit Arbeitsbericht daneben). argmining27s Experiment 14 — 6144 Paarbewertungen fester Szenarien durch `gpt-oss-vllm`, übernommener Lauf `2026-11-25T20-06-49_b8ea` — wurde mit stagekit `v0.1.0` als eigener Bereich nachgebaut: Worktree `/Users/max/projects/argmining27-stagekit`, Zweig `stagekit-trial` (lokal), Bereich `experiments/16-stagekit-cross-rating-replay/`, Topic `cross_rating_topic/` (eine Stufe, ein Parser), Modell über das `labkit`-Backend. Ohne Modellaufruf: Die aufgezeichneten Antworten lagen als labkit-Stand-ins im Cache, der Lauf las sie im Replay. Antwortender Lauf `2026-11-29T20-44-08_f155`: 0 von 768 Kennzahlen und 0 von 6144 Zeilen weichen vom Original ab, alle Prompts beim ersten Versuch byte-gleich. Für den Teil, den stagekit ersetzt, war der eigene Code eher länger als im Original (rund 300 gegen 100 Zeilen, verteilt auf sieben Dateien).
