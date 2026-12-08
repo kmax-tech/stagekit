@@ -202,8 +202,9 @@ class LLMCallResult:
     error_type: str | None = None
     raw_response: str | None = None
     # Why the model stopped on the attempt that gave raw_response, as the
-    # backend reported it ("length": cut off); "unknown" when it reports
-    # none, on a cache hit, and when no answer came back.
+    # backend reported it ("length": cut off). When every answer was empty,
+    # the reason of the last one that carried a reason. "unknown" when the
+    # backend reports none, on a cache hit, and when no answer came back.
     finish_reason: str = FINISH_REASON_UNKNOWN
     # What the repair did to raw_response before the parser read it
     # (stagekit.parsers.repair). None on a cache hit and a lost cache race
@@ -438,6 +439,10 @@ class LLMBaseModel(BaseModel, ABC):
                 unparsed_answers += 1
             if ar.raw:  # keep the most recent non-empty raw, with what belongs to it
                 last_raw, last_finish_reason, last_repair = ar.raw, ar.finish_reason, ar.repair
+            elif not last_raw and ar.finish_reason != FINISH_REASON_UNKNOWN:
+                # No text so far: the reason of an empty answer is all there is
+                # to keep ("length": the token budget ended before any text).
+                last_finish_reason = ar.finish_reason
             # Message and type travel together: carrying them forward
             # separately reports one attempt's message under another
             # attempt's type.

@@ -151,6 +151,25 @@ class TestRetryBehaviour:
         assert result.success is True
         assert result.finish_reason == "length"
 
+    def test_a_call_that_fails_on_empty_answers_only_keeps_the_last_reason(self):
+        """Every attempt answers "" at the token limit and the parser reads
+        none of them: the failed call still says why the model stopped."""
+        backend = FakeBackend(answer=Answer(raw="", finish_reason="length"))
+        model = HarnessModel(backend=backend, parser=FakeParser(script=["none", "none", "none"]))
+        result = _call(model, max_retries=2)
+        assert result.success is False and backend.calls == 3
+        assert result.finish_reason == "length"
+
+    def test_a_failed_call_keeps_the_reason_of_its_last_non_empty_answer(self):
+        """The reason travels with the raw answer it belongs to: a later
+        empty answer does not replace the reason of the text that is kept."""
+        backend = FakeBackend(script=[Answer(raw="half an ans", finish_reason="length"),
+                                      Answer(raw="", finish_reason="stop")])
+        model = HarnessModel(backend=backend, parser=FakeParser(script=["none", "none"]))
+        result = _call(model, max_retries=1)
+        assert result.success is False
+        assert (result.raw_response, result.finish_reason) == ("half an ans", "length")
+
     def test_a_non_empty_answer_keeps_its_reason_too(self):
         model = HarnessModel(backend=FakeBackend(answer=Answer(raw="fine", finish_reason="stop")))
         assert _call(model, max_retries=2).finish_reason == "stop"
