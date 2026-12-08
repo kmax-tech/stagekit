@@ -87,6 +87,14 @@ Offen daraus:
 - ~~`stagekit/run/pins.py` nennt Stufennamen von Themen im Kern~~ — behoben am 7.12. (`89633a0`): Jedes Thema nennt seine Stufen, deren Ergebnisse ein anderer Lauf übernehmen darf, selbst (`PUBLISHER_STAGE_TYPES` am Themenmodul); mit `stagekit_casa` allein lassen sich die beiden CASA-Ergebnisse festhalten. fallacy-detection nennt seine sieben (dort `7269fffe`), `scripts.pin --list` zeigt 44 Einträge, keiner defekt.
 - ~~`BASELINE_PREDICTION_STAGES` in `stagekit/run/pins.py` nennt vier Stufennamen aus fallacy-detection~~ — behoben am 7.12.: Auch diese Liste steht jetzt am Themenmodul; ein Projekt mit eigenen Baseline-Stufen nennt sie dort und kann deren Vorhersagen unter `baseline.predictions` festhalten. In fallacy-detection geprüft: alle 18 festgehaltenen Baseline-Läufe bieten dieselbe Datei mit derselben Prüfsumme an wie ihr Eintrag, darunter die sechs mit dem alten Stufennamen `ex_combined_binary`.
 
+## Parallelität am vLLM-Proxy — als Nächstes zu messen (Max, 8.12.)
+
+Das vLLM-Backend begrenzt auf 8 gleichzeitige Anfragen (`stagekit/models/backends/vllm_backend.py:68`), bis gemessen ist, ob die Antworten von der Parallelität abhängen. Befund vom 8.12.: Sie schwanken schon bei gleichbleibend 4 Anfragen. Gemessener Durchsatz vom 7.12. (`/Users/max/projects/argmining27-paper/experiments/explore/runs.tsv`, Paarvergleich, Token je Sekunde bei 1 / 8 / 32 Anfragen): DeepSeek-R1 32B 58 / 330 / 1024, gpt-oss 210 / 942 / 2453; bei 32 ist die Grenze nicht erreicht. Vorhaben, nach den BIG-bench-Läufen und auf Ansage:
+
+- Für alle Modelle die Stufen 32, 64, 128, 256 messen (das Skript dort kennt nur 1, 8, 32) und den Betriebswert festlegen: die Stufe unter der, ab der die Token je Sekunde nicht mehr steigen.
+- Danach `max_safe_workers` auf den Betriebswert setzen.
+- DeepSeek-R1-Distill-Qwen-14B als schnellerer Ersatz: zwei Einträge in `/Users/max/projects/counterfactual-worlds/infra/vllm-swap/swap-models.toml` (`deepseek-r1-qwen14b` Originalgewichte 29,5 GB, `deepseek-r1-qwen14b-awq` 4 Bit 10,0 GB; Commit `1c6e783` dort). Die Datei muss noch aufs Cluster (bei Max). Welche der beiden Fassungen ins Paper geht, entscheidet Max nach der Messung.
+
 ## Umzug der Themenpakete in ein eigenes Repo `stagekit-topics` — entschieden, nicht begonnen
 
 Entschieden von Max am 8.12.: stagekit wird reines Framework; `stagekit_casa` und `stagekit_jeong` ziehen zusammen in ein zweites Repo `stagekit-topics`, mit ihrer Git-Geschichte. Umsetzen, sobald die neun BIG-bench-Läufe durch sind (`/Users/max/projects/stagekit-testing/stability/runs-3x.tsv`, neun Zeilen), und vor dem ersten registrierten Lauf im Paper-Labor. Reihenfolge:
