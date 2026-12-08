@@ -196,9 +196,22 @@ class CasaInterveneStage(LLMWorkflowStage):
     artifact_schemas = {"units": CASA_UNITS, "skipped": CASA_SKIPPED,
                         "flagged_negations": CASA_FLAGGED_NEGATIONS}
     uses_prompts = ["casa_sample_single", "casa_sample_multi", "casa_revise"]
-    uses_parsers = ["casa_context_lines", "casa_revision"]
+    # No fixed parser: which two read the answers follows from the config
+    # (configured_parsers), so a run's instrument snapshot and its repro
+    # hash name the parsers it used and no others.
+    uses_parsers: list[str] = []
     parser_config_keys = ["context_parser", "revision_parser"]
     optional_config = ["n_contexts", "context_parser", "revision_parser"]
+
+    @classmethod
+    def configured_parsers(cls, config_override) -> list[str]:
+        """The two parsers this config makes the stage use, sorted: the ones
+        it names, and for a key it leaves out the published method's."""
+        override = config_override or {}
+        return sorted({
+            override.get("context_parser") or CONTEXT_PARSERS[0],
+            override.get("revision_parser") or REVISION_PARSERS[0],
+        })
 
     @classmethod
     def check_stage_config(cls, stage_cfg: PipelineStageConfig, cfg: AppConfig) -> list[str]:

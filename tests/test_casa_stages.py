@@ -255,7 +255,8 @@ class TestIntervene:
         assert s._upstream_field == "claims" and not s.requires_data
         assert s.publishes == {"units": "casa_units.json"}
         assert set(s.uses_prompts) == {"casa_sample_single", "casa_sample_multi", "casa_revise"}
-        assert set(s.uses_parsers) == {"casa_context_lines", "casa_revision"}
+        assert s.uses_parsers == [] and s.parser_config_keys == ["context_parser", "revision_parser"]
+        assert s.configured_parsers(None) == ["casa_context_lines", "casa_revision"]
 
     def test_chains_sampling_into_revision(self, tmp_path, fake_negator):
         model = _FakeCasaModel()
@@ -407,6 +408,18 @@ class TestInterveneParsers:
         assert CasaInterveneStage.configured_parsers(
             {"context_parser": "casa_context_lines_chat", "revision_parser": "casa_revision_chat"},
         ) == ["casa_context_lines_chat", "casa_revision_chat"]
+
+    def test_the_instrument_snapshot_names_the_parsers_the_run_uses_and_no_others(self):
+        from stagekit.analysis.repro_hash import instrument_snapshot
+
+        def parsers(**override):
+            stage = {"name": "casa_intervene", "config_override": override}
+            return sorted(instrument_snapshot({"pipeline": {"stages": [stage]}})["parsers"])
+
+        assert parsers() == ["casa_context_lines", "casa_revision"]
+        assert parsers(context_parser="casa_context_lines_chat", revision_parser="casa_revision_chat") == \
+            ["casa_context_lines_chat", "casa_revision_chat"]
+        assert parsers(revision_parser="casa_revision_chat") == ["casa_context_lines", "casa_revision_chat"]
 
     def test_a_parser_of_another_step_is_refused_at_config_time(self):
         cfg = PipelineStageConfig(name="casa_intervene", stage_type="casa_intervene",
