@@ -5,6 +5,7 @@ The fake model answers by template name and records every step; the
 negator is faked so no spaCy model loads.
 """
 
+import logging
 from pathlib import Path
 
 import pytest
@@ -45,7 +46,9 @@ from stagekit_casa.score import (
 class _FakeCasaModel:
     """Answers by template name; picks the LAST claim as conclusion."""
 
-    def __init__(self, *, unparseable=(), empty_sampling=(), n_contexts=3, fail=(), unreadable=None):
+    def __init__(self, *, unparseable=(), empty_sampling=(), n_contexts=3, fail=(), unreadable=None,
+                 first_of_several=()):
+        self.first_of_several = set(first_of_several)
         self.calls = []
         self.parsers = []
         self.unreadable = dict(unreadable or {})  # revision item_id -> reason, as the chat parser reports it
@@ -81,6 +84,8 @@ class _FakeCasaModel:
             elif template.name == "casa_revise":
                 value = {"revised": f"{task['context']} but {task['premise']}",
                          "response": f"Text: {task['context']} but {task['premise']}"}
+                if task["item_id"] in self.first_of_several:
+                    value["first_of_several"] = True
             else:
                 raise AssertionError(template.name)
             out.append(LLMCallResult(value=value, success=True))
@@ -103,6 +108,8 @@ class _FakeNegator:
         meta = {"name": "core_web_fake", "version": "0.0"}
         vocab = _FakeVocab()
 
+    logger = logging.getLogger("FakeNegator")
+
     def negate_sentence(self, s):
         if s.startswith("UNCHANGED"):
             return s
@@ -110,6 +117,10 @@ class _FakeNegator:
             raise ValueError("unsupported")
         if s.startswith("You said"):
             return "You saided you didwant to miss it."
+        if s.startswith("UNSUPPORTED"):
+            # the real negator's own words (negate 1.1.6, negate.py:987)
+            self.logger.warning("Sentence not supported. Output might be arbitrary.")
+            return "NOT " + s
         return "NOT " + s
 
 
@@ -255,7 +266,8 @@ class TestIntervene:
         assert s._upstream_field == "claims" and not s.requires_data
         assert s.publishes == {"units": "casa_units.json"}
         assert set(s.uses_prompts) == {"casa_sample_single", "casa_sample_multi", "casa_revise"}
-        assert set(s.uses_parsers) == {"casa_context_lines", "casa_revision"}
+        assert s.uses_parsers == [] and s.parser_config_keys == ["context_parser", "revision_parser"]
+        assert s.configured_parsers(None) == ["casa_context_lines", "casa_revision"]
 
     def test_chains_sampling_into_revision(self, tmp_path, fake_negator):
         model = _FakeCasaModel()
@@ -356,7 +368,8 @@ class TestIntervene:
         result = _intervene(_FakeCasaModel(), tmp_path, claims=claims)
         assert result.artifacts["casa_intervene.flagged_negations"] == [{
             "id": "r3", "premise_index": 0, "sentence": "You said you didn't want to miss it",
-            "negation": "You saided you didwant to miss it.", "nonwords": ["saided", "didwant"]}]
+            "negation": "You saided you didwant to miss it.", "nonwords": ["saided", "didwant"],
+            "negator_warned": False}]
         assert result.metrics["negation_flagged_stages"] == 1
         assert result.metrics["negation_flagged_conclusions"] == 0
         # flagged, not dropped: the published method uses the negation as it comes
@@ -369,6 +382,23 @@ class TestIntervene:
             [("r3", None)]
         assert result.metrics["negation_flagged_conclusions"] == 1
         assert result.metrics["negation_flagged_stages"] == 0
+
+    def test_a_sentence_the_negator_warns_about_is_recorded_and_still_used(self, tmp_path, fake_negator):
+        claims = [{**CLAIMS[1], "premises": ["UNSUPPORTED sentence here"]}, CLAIMS[0]]
+        result = _intervene(_FakeCasaModel(), tmp_path, claims=claims)
+        assert result.artifacts["casa_intervene.flagged_negations"] == [{
+            "id": "r3", "premise_index": 0, "sentence": "UNSUPPORTED sentence here",
+            "negation": "NOT UNSUPPORTED sentence here.", "nonwords": [], "negator_warned": True}]
+        assert result.metrics["negation_warned_stages"] == 1
+        assert result.metrics["negation_warned_conclusions"] == 0
+        assert result.metrics["negation_flagged_stages"] == 0  # no made-up word
+        assert len([u for u in result.artifacts["casa_intervene.units"] if u["id"] == "r3"]) == 3
+
+    def test_a_warning_on_the_conclusion_is_counted_apart(self, tmp_path, fake_negator):
+        claims = [{**CLAIMS[1], "conclusion": "UNSUPPORTED conclusion here"}]
+        result = _intervene(_FakeCasaModel(), tmp_path, claims=claims)
+        assert result.metrics["negation_warned_conclusions"] == 1
+        assert result.metrics["negation_warned_stages"] == 0
 
     def test_no_flag_without_a_made_up_word(self, tmp_path, fake_negator):
         result = _intervene(_FakeCasaModel(), tmp_path)
@@ -407,6 +437,25 @@ class TestInterveneParsers:
         assert CasaInterveneStage.configured_parsers(
             {"context_parser": "casa_context_lines_chat", "revision_parser": "casa_revision_chat"},
         ) == ["casa_context_lines_chat", "casa_revision_chat"]
+
+    def test_the_instrument_snapshot_names_the_parsers_the_run_uses_and_no_others(self):
+        from stagekit.analysis.repro_hash import instrument_snapshot
+
+        def parsers(**override):
+            stage = {"name": "casa_intervene", "config_override": override}
+            return sorted(instrument_snapshot({"pipeline": {"stages": [stage]}})["parsers"])
+
+        assert parsers() == ["casa_context_lines", "casa_revision"]
+        assert parsers(context_parser="casa_context_lines_chat", revision_parser="casa_revision_chat") == \
+            ["casa_context_lines_chat", "casa_revision_chat"]
+        assert parsers(revision_parser="casa_revision_chat") == ["casa_context_lines", "casa_revision_chat"]
+
+    def test_a_first_of_several_versions_is_marked_on_its_unit_and_counted(self, tmp_path, fake_negator):
+        result = _intervene(_FakeCasaModel(first_of_several={"r3|p0|u1"}), tmp_path)
+        marked = [(u["id"], u["unit_index"]) for u in result.artifacts["casa_intervene.units"]
+                  if u["first_of_several"]]
+        assert marked == [("r3", 1)]
+        assert result.metrics["revisions_first_of_several"] == 1
 
     def test_a_parser_of_another_step_is_refused_at_config_time(self):
         cfg = PipelineStageConfig(name="casa_intervene", stage_type="casa_intervene",

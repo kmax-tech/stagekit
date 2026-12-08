@@ -206,6 +206,61 @@ def parse_chat_context_lines(response: str) -> list[str]:
     return out
 
 
+# Several versions of the revision in one answer (Gemma-3-27B through vLLM,
+# 2026-12-07; tests/fixtures/casa/chat-answers-gemma3-27b.jsonl): labels
+# "**Option 1 (Direct Integration):**", "**Option 2: Subtle**", or two
+# versions with a line "**OR**" between them.
+_OPTION_LABEL = re.compile(r"^\*\*Option\s*(\d+)\b[^\n]*?\*\*:?\s*(.*)$")
+_BOLD_OR = re.compile(r"^\*\*OR\*\*$")
+_BLOCKQUOTE = re.compile(r"^>\s*")
+
+
+def first_version(response: str) -> str | None:
+    """The first of several versions a revision answer offers, or None.
+
+    The choice goes by position, never by content (decided 2026-12-08:
+    of several versions the first is the revision). Two forms count as
+    several versions:
+
+    - a line labelled "**Option 1 …**" and a later line labelled
+      "**Option 2 …**". The first version is the text on the label's own
+      line, or else the one paragraph after it; list items after that
+      paragraph are its explanation. Anything else between the two labels
+      (a second paragraph, a heading) is not guessed at: None.
+    - a line "**OR**" with exactly one paragraph before it.
+
+    Returns:
+        The first version as written (a blockquote mark removed), still to
+        be cleaned by ``clean_chat_revision``; None when the answer does
+        not offer several versions in one of the two forms.
+    """
+    lines = [ln.strip() for ln in response.splitlines()]
+    labels = [(i, m) for i, ln in enumerate(lines) if (m := _OPTION_LABEL.match(ln))]
+    first = next(((i, m) for i, m in labels if m.group(1) == "1"), None)
+    if first is not None:
+        start, label = first
+        second = next((i for i, m in labels if i > start and m.group(1) == "2"), None)
+        if second is None:
+            return None
+        between = _paragraphs("\n".join(lines[start + 1:second]))
+        on_label_line = label.group(2).strip()
+        if on_label_line:
+            texts, rest = [on_label_line], [ln for para in between for ln in para]
+        elif between:
+            texts, rest = between[0][:1], between[0][1:] + [ln for para in between[1:] for ln in para]
+        else:
+            return None
+        if any(not _MD_LIST_ITEM.match(ln) for ln in rest):
+            return None
+        return _BLOCKQUOTE.sub("", texts[0]).strip()
+    separators = [i for i, ln in enumerate(lines) if _BOLD_OR.match(ln)]
+    if separators:
+        before = _paragraphs("\n".join(lines[:separators[0]]))
+        if len(before) == 1 and len(before[0]) == 1:
+            return _BLOCKQUOTE.sub("", before[0][0]).strip()
+    return None
+
+
 def clean_chat_revision(response: str) -> CleanedRevision:
     """A chat model's revision as text for the NLI model, or the reason it has none.
 
@@ -357,18 +412,22 @@ class ChatContextLinesParser(BaseResponseParser):
 class ChatRevisionParser(BaseResponseParser):
     """The revised context of a chat model's answer (``clean_chat_revision``).
 
-    Returns ``{"revised": str, "unreadable": str | None, "response": raw}``.
-    With ``unreadable`` set (one of ``UNREADABLE_REASONS``) ``revised`` is
-    "" and ``casa_intervene`` records a skip instead of a unit, so the
-    answer never reaches the NLI model.
+    Returns ``{"revised": str, "unreadable": str | None, "first_of_several":
+    bool, "response": raw}``. With ``unreadable`` set (one of
+    ``UNREADABLE_REASONS``) ``revised`` is "" and ``casa_intervene``
+    records a skip instead of a unit, so the answer never reaches the NLI
+    model. ``first_of_several`` is True when the answer offered several
+    versions and ``revised`` is the first (``first_version``).
     """
 
-    cache_id = "casa_revision_chat_v1"
+    cache_id = "casa_revision_chat_v2"  # v2: of several versions the first is read
 
     @classmethod
     def repair_json(cls, response_str: str) -> str:
         return response_str  # plain text
 
     def parse(self, response_str: str, fields=None):
-        cleaned = clean_chat_revision(response_str)
-        return {"revised": cleaned.text, "unreadable": cleaned.unreadable, "response": response_str}
+        first = first_version(response_str)
+        cleaned = clean_chat_revision(first if first is not None else response_str)
+        return {"revised": cleaned.text, "unreadable": cleaned.unreadable,
+                "first_of_several": first is not None, "response": response_str}
