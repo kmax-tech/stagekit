@@ -79,8 +79,11 @@ class _FakeCasaModel:
                         f"world {i} where {task['neg_premise']}" for i in range(self.n_contexts)
                     ], "response": "raw sampling"}
             elif template.name == "casa_revise" and task["item_id"] in self.unreadable:
-                value = {"revised": "", "unreadable": self.unreadable[task["item_id"]],
-                         "response": "I can't revise the text."}
+                out.append(LLMCallResult(
+                    value={"revised": "", "unreadable": self.unreadable[task["item_id"]],
+                           "response": "I can't revise the text."},
+                    success=True, finish_reason="length"))
+                continue
             elif template.name == "casa_revise":
                 value = {"revised": f"{task['context']} but {task['premise']}",
                          "response": f"Text: {task['context']} but {task['premise']}"}
@@ -466,10 +469,11 @@ class TestInterveneParsers:
         model = _FakeCasaModel(unreadable={"r3|p0|u1": "refusal", "r1|p0|u0": "unrecognized_frame"})
         result = _intervene(model, tmp_path)
         skipped = result.artifacts["casa_intervene.skipped"]
+        # the reason the model stopped tells an empty revision that ran out of budget from any other
         assert {"id": "r3", "premise_index": 0, "unit_index": 1, "reason": "revision_refusal",
-                "revision_response": "I can't revise the text."} in skipped
+                "finish_reason": "length", "revision_response": "I can't revise the text."} in skipped
         assert {"id": "r1", "premise_index": 0, "unit_index": 0, "reason": "revision_unrecognized_frame",
-                "revision_response": "I can't revise the text."} in skipped
+                "finish_reason": "length", "revision_response": "I can't revise the text."} in skipped
         units = result.artifacts["casa_intervene.units"]
         assert len(units) == 7 and all(u["revised"] for u in units)
         assert ("r3", 0, 1) not in {(u["id"], u["premise_index"], u["unit_index"]) for u in units}

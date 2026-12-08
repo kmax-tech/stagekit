@@ -205,7 +205,8 @@ class CasaInterveneStage(LLMWorkflowStage):
             chat parser a revision that is a refusal or carries frame the
             parser does not recognise is a skip (``revision_refusal``,
             ``revision_unrecognized_frame``, ``revision_empty``), not a unit:
-            it never reaches the NLI model, and the skip carries the raw answer. The premise is scored on the
+            it never reaches the NLI model, and the skip carries the raw answer
+            and the reason the model stopped (``finish_reason``). The premise is scored on the
             units that remain; one with none left falls under
             ``casa_score``'s ``missing_premise`` rule.
             Of several versions in one answer ("Option 1 …, Option 2 …")
@@ -382,6 +383,8 @@ class CasaInterveneStage(LLMWorkflowStage):
             if r.value.get("unreadable"):
                 skipped.append({"id": meta["id"], "premise_index": meta["premise_index"],
                                 "unit_index": k, "reason": f"revision_{r.value['unreadable']}",
+                                # "length" with an empty answer: the budget ended in the trace
+                                "finish_reason": r.finish_reason,
                                 "revision_response": r.value.get("response", "")})
                 continue
             units.append({
