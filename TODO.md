@@ -86,10 +86,11 @@ Muster: Verb nach „said“ („saided“, „doeslike“, „dohave“), typog
 
 ### Worktree `fixes-from-testing` (8.12.), noch nicht in `main`
 
-`/Users/max/projects/stagekit-fixes` (eigener Worktree, eigene `.venv`), drei Commits, 720 Tests grün. Erst nach den BIG-bench-Läufen in `main` übernehmen (`git merge fixes-from-testing`), weil die Läufe den Code aus diesem Checkout laden:
+`/Users/max/projects/stagekit-fixes` (eigener Worktree, eigene `.venv`), vier Commits, 733 Tests grün. Erst nach den BIG-bench-Läufen in `main` übernehmen (`git merge fixes-from-testing`), weil die Läufe den Code aus diesem Checkout laden:
 
 - `bfe95ff`: Ein Aufruf, der nur an leeren Antworten scheitert, behält den Abbruchgrund.
 - `9dac0a0`: Das Instrument-Abbild nennt nur die Leser, die ein Lauf benutzt; die Kennung aller gespeicherten Läufe mit Chat-Lesern ändert sich damit.
+- der vierte Commit: Von mehreren Fassungen einer Umschreibung liest der Chat-Leser die erste (entschieden von Max am 8.12., Regel für alle Modelle, Auswahl nach Reihenfolge; Leser-Kennung `casa_revision_chat_v2`). An den gespeicherten Antworten gezählt: Gemma 105 von 108 gelesen statt 51, davon 54 als erste von mehreren; bei gpt-oss, DeepSeek und Haiku greift die Regel in keinem Fall. Abweichung vom veröffentlichten Verfahren, im Paper zu nennen; Gemmas erste Fassung ist meist die zurückhaltendste („Subtle Integration“). Mit einem Modell noch nicht gelaufen.
 - der dritte Commit: `casa_intervene` zählt die Warnung des Verneiners (`negation_warned_stages`, `negation_warned_conclusions`, `negator_warned` im Artefakt). Auszählung mit dem echten Verneiner: BIG-bench-LFD 6 Warnungen in 438 Textstücken, alle bei unveränderten Verneinungen; Climate 144 in 516, davon 128 unverändert und 16, die bisher kein Zähler fand („as viewed from space“ → „As None view from space.“).
 
 ### Audit 2026-12-07
