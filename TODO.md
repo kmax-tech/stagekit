@@ -104,7 +104,9 @@ Offen daraus:
 - Ein Aufruf, der nach ausschließlich leeren Antworten endgültig scheitert, meldet weiter `finish_reason: unknown` (`stagekit/models/base.py`, Fehlerpfad nach der Schleife). Entschieden von Max am 8.12.: Der letzte Versuch behält Abbruchgrund und Rohantwort, auch wenn sie leer ist. Umsetzen nach den BIG-bench-Läufen.
 - Ein Projekt braucht ein eigenes Startskript; das von fallacy-detection hat 300 Zeilen, das Testprojekt kam mit 70 aus. Ein kleines mitgeliefertes Kommando (prüfen, laufen lassen) würde den Einstieg für ein zweites Projekt verkürzen.
 
-### Worktree `fixes-from-testing` (8.12.), noch nicht in `main`
+### Worktree `fixes-from-testing` (8.12.), in `main` seit `ee19fbe`
+
+Übernommen am 8.12. nach den BIG-bench-Läufen, 733 Tests grün. Der Worktree `/Users/max/projects/stagekit-fixes` und der Zweig stehen noch; entfernen ist Sache von Max (`git worktree remove /Users/max/projects/stagekit-fixes && git branch -d fixes-from-testing`). `run.py` in stagekit-testing reicht seit 8.12. die Laufnummer als `meta.prompt_nbr` durch (`--prompt-nbr`); mit einem Modell ist das nicht ausprobiert. Der Text darunter ist der Stand vor der Übernahme.
 
 `/Users/max/projects/stagekit-fixes` (eigener Worktree, eigene `.venv`), vier Commits, 733 Tests grün. Erst nach den BIG-bench-Läufen in `main` übernehmen (`git merge fixes-from-testing`), weil die Läufe den Code aus diesem Checkout laden:
 
