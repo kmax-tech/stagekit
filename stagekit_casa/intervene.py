@@ -105,6 +105,40 @@ def negate_sentence(negator, sentence: str) -> tuple[str | None, bool]:
     return negated, negated == closed
 
 
+#: How the negator's own warning about a sentence begins (negate 1.1.6,
+#: negate.py: "Sentence not supported. Output might be arbitrary.").
+NEGATOR_WARNING = "Sentence not supported"
+
+
+class _Records(logging.Handler):
+    """Keeps the messages logged while it is attached."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.messages: list[str] = []
+
+    def emit(self, record: logging.LogRecord) -> None:
+        self.messages.append(record.getMessage())
+
+
+def negate_and_listen(negator, sentence: str) -> tuple[str | None, bool, bool]:
+    """``negate_sentence``, and whether the negator warned about the sentence.
+
+    Returns:
+        ``(negation, unchanged, warned)``: the first two as
+        ``negate_sentence`` returns them; ``warned`` is True when the
+        negator logged that it does not support the sentence
+        (``NEGATOR_WARNING``). The negation is returned all the same.
+    """
+    heard = _Records()
+    negator.logger.addHandler(heard)
+    try:
+        negation, unchanged = negate_sentence(negator, sentence)
+    finally:
+        negator.logger.removeHandler(heard)
+    return negation, unchanged, any(m.startswith(NEGATOR_WARNING) for m in heard.messages)
+
+
 _WORD = re.compile(r"[a-z]+(?:'[a-z]+)?")
 #: Negated forms that are words although the spaCy vocabulary of the proof
 #: run (en_core_web_md 3.8.0) does not list them ("mustn't" was reported as
@@ -176,10 +210,14 @@ class CasaInterveneStage(LLMWorkflowStage):
             ``casa_score``'s ``missing_premise`` rule.
 
     ``negation_flagged_stages`` and ``negation_flagged_conclusions`` count
-    negations in which the negator made up a word (``new_nonwords``); the
-    sentences stand in the artifact ``flagged_negations``. They are used
-    as they come, as in the published method: the count says on how many
-    premises the measurement rests on a broken sentence, at least.
+    negations in which the negator made up a word (``new_nonwords``),
+    ``negation_warned_stages`` and ``negation_warned_conclusions`` those it
+    logged as unsupported itself (``negate_and_listen``). The sentences of
+    both stand in the artifact ``flagged_negations`` with ``nonwords`` and
+    ``negator_warned``. They are used as they come, as the released code
+    does (github.com/xxxiaol/CASA, code/claim_extraction.py): the counts
+    say on how many premises the measurement rests on a doubtful sentence,
+    at least.
 
     Artifacts: ``units`` (one per (item, premise, context), each carrying the
     raw sampling response of its stage — the diff against another run needs
@@ -236,7 +274,9 @@ class CasaInterveneStage(LLMWorkflowStage):
         negator = _load_negator()
         negator_id = negator_version(negator)
         is_known = vocabulary_of(negator)
-        flagged: list[dict] = []  # negations with a made-up word: recorded, counted, used as they are
+        # negations with a made-up word, or that the negator itself warned about:
+        # recorded, counted, used as they are
+        flagged: list[dict] = []
 
         # 1 — negation, then one sampling task per (item, premise)
         skipped: list[dict] = []
@@ -244,28 +284,28 @@ class CasaInterveneStage(LLMWorkflowStage):
         n_unchanged = 0
         n_conclusions_unchanged = 0
         for entry in entries:
-            neg_conclusion, conclusion_unchanged = negate_sentence(negator, entry["conclusion"])
+            neg_conclusion, conclusion_unchanged, warned = negate_and_listen(negator, entry["conclusion"])
             if neg_conclusion is None:
                 skipped.append({"id": entry["id"], "premise_index": None,
                                 "reason": "negation_failed"})
                 continue
             n_conclusions_unchanged += conclusion_unchanged
             nonwords = new_nonwords(entry["conclusion"], neg_conclusion, is_known)
-            if nonwords:
+            if nonwords or warned:
                 flagged.append({"id": entry["id"], "premise_index": None, "sentence": entry["conclusion"],
-                                "negation": neg_conclusion, "nonwords": nonwords})
+                                "negation": neg_conclusion, "nonwords": nonwords, "negator_warned": warned})
             premises = entry["premises"]
             for j, premise in enumerate(premises):
-                neg_premise, unchanged = negate_sentence(negator, premise)
+                neg_premise, unchanged, warned = negate_and_listen(negator, premise)
                 if neg_premise is None:
                     skipped.append({"id": entry["id"], "premise_index": j,
                                     "reason": "negation_failed"})
                     continue
                 n_unchanged += unchanged
                 nonwords = new_nonwords(premise, neg_premise, is_known)
-                if nonwords:
+                if nonwords or warned:
                     flagged.append({"id": entry["id"], "premise_index": j, "sentence": premise,
-                                    "negation": neg_premise, "nonwords": nonwords})
+                                    "negation": neg_premise, "nonwords": nonwords, "negator_warned": warned})
                 given = [entry["given_context"]] if entry.get("given_context") else []
                 others = join_given([*given, *(p for k, p in enumerate(premises) if k != j)])
                 fields = {
@@ -361,8 +401,10 @@ class CasaInterveneStage(LLMWorkflowStage):
             "n_contexts": n_contexts,
             "negation_unchanged_stages": n_unchanged,
             "negation_unchanged_conclusions": n_conclusions_unchanged,
-            "negation_flagged_stages": sum(f["premise_index"] is not None for f in flagged),
-            "negation_flagged_conclusions": sum(f["premise_index"] is None for f in flagged),
+            "negation_flagged_stages": sum(bool(f["nonwords"]) and f["premise_index"] is not None for f in flagged),
+            "negation_flagged_conclusions": sum(bool(f["nonwords"]) and f["premise_index"] is None for f in flagged),
+            "negation_warned_stages": sum(f["negator_warned"] and f["premise_index"] is not None for f in flagged),
+            "negation_warned_conclusions": sum(f["negator_warned"] and f["premise_index"] is None for f in flagged),
             "negator": negator_id,
             **skip_metrics(skipped),
             **LLMCallResult.summarize(all_results),

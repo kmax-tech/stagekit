@@ -25,8 +25,8 @@ CASA_FLAGGED_NEGATIONS: dict = {
     "type": "list",
     "allow_empty": True,
     "item_schema": {
-        "required_keys": ["id", "premise_index", "sentence", "negation", "nonwords"],
-        "key_types": {"nonwords": list},
+        "required_keys": ["id", "premise_index", "sentence", "negation", "nonwords", "negator_warned"],
+        "key_types": {"nonwords": list, "negator_warned": bool},
     },
 }
 

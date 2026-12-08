@@ -5,6 +5,7 @@ The fake model answers by template name and records every step; the
 negator is faked so no spaCy model loads.
 """
 
+import logging
 from pathlib import Path
 
 import pytest
@@ -103,6 +104,8 @@ class _FakeNegator:
         meta = {"name": "core_web_fake", "version": "0.0"}
         vocab = _FakeVocab()
 
+    logger = logging.getLogger("FakeNegator")
+
     def negate_sentence(self, s):
         if s.startswith("UNCHANGED"):
             return s
@@ -110,6 +113,10 @@ class _FakeNegator:
             raise ValueError("unsupported")
         if s.startswith("You said"):
             return "You saided you didwant to miss it."
+        if s.startswith("UNSUPPORTED"):
+            # the real negator's own words (negate 1.1.6, negate.py:987)
+            self.logger.warning("Sentence not supported. Output might be arbitrary.")
+            return "NOT " + s
         return "NOT " + s
 
 
@@ -357,7 +364,8 @@ class TestIntervene:
         result = _intervene(_FakeCasaModel(), tmp_path, claims=claims)
         assert result.artifacts["casa_intervene.flagged_negations"] == [{
             "id": "r3", "premise_index": 0, "sentence": "You said you didn't want to miss it",
-            "negation": "You saided you didwant to miss it.", "nonwords": ["saided", "didwant"]}]
+            "negation": "You saided you didwant to miss it.", "nonwords": ["saided", "didwant"],
+            "negator_warned": False}]
         assert result.metrics["negation_flagged_stages"] == 1
         assert result.metrics["negation_flagged_conclusions"] == 0
         # flagged, not dropped: the published method uses the negation as it comes
@@ -370,6 +378,23 @@ class TestIntervene:
             [("r3", None)]
         assert result.metrics["negation_flagged_conclusions"] == 1
         assert result.metrics["negation_flagged_stages"] == 0
+
+    def test_a_sentence_the_negator_warns_about_is_recorded_and_still_used(self, tmp_path, fake_negator):
+        claims = [{**CLAIMS[1], "premises": ["UNSUPPORTED sentence here"]}, CLAIMS[0]]
+        result = _intervene(_FakeCasaModel(), tmp_path, claims=claims)
+        assert result.artifacts["casa_intervene.flagged_negations"] == [{
+            "id": "r3", "premise_index": 0, "sentence": "UNSUPPORTED sentence here",
+            "negation": "NOT UNSUPPORTED sentence here.", "nonwords": [], "negator_warned": True}]
+        assert result.metrics["negation_warned_stages"] == 1
+        assert result.metrics["negation_warned_conclusions"] == 0
+        assert result.metrics["negation_flagged_stages"] == 0  # no made-up word
+        assert len([u for u in result.artifacts["casa_intervene.units"] if u["id"] == "r3"]) == 3
+
+    def test_a_warning_on_the_conclusion_is_counted_apart(self, tmp_path, fake_negator):
+        claims = [{**CLAIMS[1], "conclusion": "UNSUPPORTED conclusion here"}]
+        result = _intervene(_FakeCasaModel(), tmp_path, claims=claims)
+        assert result.metrics["negation_warned_conclusions"] == 1
+        assert result.metrics["negation_warned_stages"] == 0
 
     def test_no_flag_without_a_made_up_word(self, tmp_path, fake_negator):
         result = _intervene(_FakeCasaModel(), tmp_path)
