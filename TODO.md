@@ -84,6 +84,14 @@ Muster: Verb nach „said“ („saided“, „doeslike“, „dohave“), typog
 - Ein Aufruf, der nach ausschließlich leeren Antworten endgültig scheitert, meldet weiter `finish_reason: unknown` (`stagekit/models/base.py`, Fehlerpfad nach der Schleife). Entschieden von Max am 8.12.: Der letzte Versuch behält Abbruchgrund und Rohantwort, auch wenn sie leer ist. Umsetzen nach den BIG-bench-Läufen.
 - Ein Projekt braucht ein eigenes Startskript; das von fallacy-detection hat 300 Zeilen, das Testprojekt kam mit 70 aus. Ein kleines mitgeliefertes Kommando (prüfen, laufen lassen) würde den Einstieg für ein zweites Projekt verkürzen.
 
+### Worktree `fixes-from-testing` (8.12.), noch nicht in `main`
+
+`/Users/max/projects/stagekit-fixes` (eigener Worktree, eigene `.venv`), drei Commits, 720 Tests grün. Erst nach den BIG-bench-Läufen in `main` übernehmen (`git merge fixes-from-testing`), weil die Läufe den Code aus diesem Checkout laden:
+
+- `bfe95ff`: Ein Aufruf, der nur an leeren Antworten scheitert, behält den Abbruchgrund.
+- `9dac0a0`: Das Instrument-Abbild nennt nur die Leser, die ein Lauf benutzt; die Kennung aller gespeicherten Läufe mit Chat-Lesern ändert sich damit.
+- der dritte Commit: `casa_intervene` zählt die Warnung des Verneiners (`negation_warned_stages`, `negation_warned_conclusions`, `negator_warned` im Artefakt). Auszählung mit dem echten Verneiner: BIG-bench-LFD 6 Warnungen in 438 Textstücken, alle bei unveränderten Verneinungen; Climate 144 in 516, davon 128 unverändert und 16, die bisher kein Zähler fand („as viewed from space“ → „As None view from space.“).
+
 ### Audit 2026-12-07
 
 Alle zehn Punkte des Registers `dev/AUDIT-2026-12-07.md` sind am 7.12. bearbeitet; der Abschnitt „Stand der Behebung“ dort nennt je Befund den Commit. `dev/check` (ruff, pyright, pytest) läuft als Hook vor jedem Commit und ist grün (660 Tests). Offen geblieben:
