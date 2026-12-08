@@ -46,7 +46,9 @@ from stagekit_casa.score import (
 class _FakeCasaModel:
     """Answers by template name; picks the LAST claim as conclusion."""
 
-    def __init__(self, *, unparseable=(), empty_sampling=(), n_contexts=3, fail=(), unreadable=None):
+    def __init__(self, *, unparseable=(), empty_sampling=(), n_contexts=3, fail=(), unreadable=None,
+                 first_of_several=()):
+        self.first_of_several = set(first_of_several)
         self.calls = []
         self.parsers = []
         self.unreadable = dict(unreadable or {})  # revision item_id -> reason, as the chat parser reports it
@@ -82,6 +84,8 @@ class _FakeCasaModel:
             elif template.name == "casa_revise":
                 value = {"revised": f"{task['context']} but {task['premise']}",
                          "response": f"Text: {task['context']} but {task['premise']}"}
+                if task["item_id"] in self.first_of_several:
+                    value["first_of_several"] = True
             else:
                 raise AssertionError(template.name)
             out.append(LLMCallResult(value=value, success=True))
@@ -445,6 +449,13 @@ class TestInterveneParsers:
         assert parsers(context_parser="casa_context_lines_chat", revision_parser="casa_revision_chat") == \
             ["casa_context_lines_chat", "casa_revision_chat"]
         assert parsers(revision_parser="casa_revision_chat") == ["casa_context_lines", "casa_revision_chat"]
+
+    def test_a_first_of_several_versions_is_marked_on_its_unit_and_counted(self, tmp_path, fake_negator):
+        result = _intervene(_FakeCasaModel(first_of_several={"r3|p0|u1"}), tmp_path)
+        marked = [(u["id"], u["unit_index"]) for u in result.artifacts["casa_intervene.units"]
+                  if u["first_of_several"]]
+        assert marked == [("r3", 1)]
+        assert result.metrics["revisions_first_of_several"] == 1
 
     def test_a_parser_of_another_step_is_refused_at_config_time(self):
         cfg = PipelineStageConfig(name="casa_intervene", stage_type="casa_intervene",

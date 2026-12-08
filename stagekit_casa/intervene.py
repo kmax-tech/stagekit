@@ -208,6 +208,9 @@ class CasaInterveneStage(LLMWorkflowStage):
             it never reaches the NLI model, and the skip carries the raw answer. The premise is scored on the
             units that remain; one with none left falls under
             ``casa_score``'s ``missing_premise`` rule.
+            Of several versions in one answer ("Option 1 …, Option 2 …")
+            the first is the revision; the unit says so
+            (``first_of_several``) and ``revisions_first_of_several`` counts them.
 
     ``negation_flagged_stages`` and ``negation_flagged_conclusions`` count
     negations in which the negator made up a word (``new_nonwords``),
@@ -384,6 +387,8 @@ class CasaInterveneStage(LLMWorkflowStage):
             units.append({
                 **meta, "unit_index": k, "n_requested": n_contexts,
                 "context": context, "revised": r.value.get("revised", ""),
+                # True only with the chat parser: the answer offered several versions, this is the first
+                "first_of_several": bool(r.value.get("first_of_several", False)),
                 "revision_response": r.value.get("response", ""),
                 "negator": negator_id,
             })
@@ -401,6 +406,7 @@ class CasaInterveneStage(LLMWorkflowStage):
             "n_contexts": n_contexts,
             "negation_unchanged_stages": n_unchanged,
             "negation_unchanged_conclusions": n_conclusions_unchanged,
+            "revisions_first_of_several": sum(u["first_of_several"] for u in units),
             "negation_flagged_stages": sum(bool(f["nonwords"]) and f["premise_index"] is not None for f in flagged),
             "negation_flagged_conclusions": sum(bool(f["nonwords"]) and f["premise_index"] is None for f in flagged),
             "negation_warned_stages": sum(f["negator_warned"] and f["premise_index"] is not None for f in flagged),
