@@ -93,7 +93,7 @@ Entschieden von Max am 8.12.: CASA und die Kette nach Jeong, Jang & Park (2025) 
 
 - Kein Lauf mit einem Modell; er beginnt auf Ansage.
 - `/Users/max/projects/fallacy-detection` hat noch seine eigenen Stufen (`ex_query_generate`, `cg_query_generate` …). Umstellen auf das Paket und dort löschen, damit die Kette eine Heimat hat; erst wenn die BIG-bench-Läufe durch sind, weil dafür `pip install -e` in der gemeinsamen Umgebung nötig ist.
-- `stagekit_jeong/stages.py` importiert vier Helfer aus `stagekit_casa` (`count_reasons`, `failure_of`, `skip_metrics`, `given_parts`, `given_context`), die nicht CASA-eigen sind. Sie gehören ins Framework; verschieben erst nach den BIG-bench-Läufen (Sperre für `stagekit_casa/`).
+- `stagekit_jeong/stages.py` importiert fünf Helfer aus `stagekit_casa` (`count_reasons`, `failure_of`, `skip_metrics`, `given_parts`, `given_context`), die nicht CASA-eigen sind. Sie gehören ins Framework; verschieben erst nach den BIG-bench-Läufen (Sperre für `stagekit_casa/`).
 - Umgebungen, die stagekit editierbar installiert haben, kennen das neue Paket erst nach `pip install -e . --no-deps` (hier in `.venv` gemacht; in `/Users/max/projects/stagekit-testing/.venv` nicht, dort laufen Läufe).
 - Einbindung ins Paper-Labor (stagekit in `requirements.txt`, Themenliste, Bereich 05) macht die Sitzung, die dort den Plan führt.
 
