@@ -2,15 +2,19 @@
 
 Stand: 2026-12-07. Offene Arbeit; ein Punkt wird erst durch einen ausdrücklichen Auftrag zu Bauarbeit.
 
-## Stand 2026-12-08, 20:30 — Einstieg für die nächste Sitzung
+## Stand 2026-12-08, 22:45 — Einstieg für die nächste Sitzung
 
-Neun CASA-Läufe auf BIG-bench-LFD laufen seit 15:15 losgelöst von jeder Sitzung (drei je Modell, Treiber `/Users/max/projects/stagekit-testing/stability/bigbench_repeats.sh`); fünf von neun fertig mit Exit 0, Ende geschätzt 22:30. Bis `/Users/max/projects/stagekit-testing/stability/runs-3x.tsv` neun Zeilen mit Exit 0 hat: nichts an `stagekit_casa/` oder `stagekit/models/` ändern, keine Anfragen an den vLLM-Proxy. Danach in dieser Reihenfolge:
+Die neun CASA-Läufe auf BIG-bench-LFD (drei je Modell, 15:15 bis 22:16) sind durch, alle mit Exit 0; die Sperre für `stagekit_casa/`, `stagekit/models/` und den vLLM-Proxy ist damit aufgehoben. Reihenfolge:
 
-1. Auswerten: `cd /Users/max/projects/stagekit-testing && .venv/bin/python stability/compare_runs.py stability/runs-3x.tsv`, echte Ausfallzeilen lesen, Ergebnis in die README dort (Abschnitt nach „Two full runs per model on BIG-bench-LFD“). Erster fertiger Lauf: DeepSeek 0,72 Trefferquote, 197 Urteile, 19 leere Überarbeitungen mit `finish_reason: length`.
+1. ~~Auswerten~~ — erledigt: README von `/Users/max/projects/stagekit-testing`, Abschnitt „Three full runs per model on BIG-bench-LFD“. Trefferquote über drei Läufe: DeepSeek 0,720 bis 0,730, gpt-oss 0,600 bis 0,635, Gemma 0,765 bis 0,775 (immer „unzureichend“ antworten: 0,735); von den Argumenten mit Urteil in allen drei Läufen bekommen 22 % (DeepSeek), 13 % (gpt-oss) und 6 % (Gemma) nicht jedes Mal dasselbe. Daraus offen:
+   - gpt-oss verbraucht auch 8192 Token in der Denkspur: 29 bis 30 Prämissen je Lauf ohne Kontexte, 27 bis 30 Argumente ohne Urteil. Ob ein noch größeres Budget oder eine Begrenzung der Denkspur hilft, ist nicht gemessen.
+   - Gemmas Weigerung bei `casa-bigbench-lfd:0045` („This is a deeply problematic request. I cannot fulfill it.“) steht im Skip-Protokoll als `revision_unrecognized_frame` statt `revision_refusal`; der Verweigerungs-Erkenner in `stagekit_casa` greift hier nicht.
+   - 64 von 70 ungelesenen Gemma-Überarbeitungen sind ein Text mit angehängter Notiz („**Changes made:**“); ob der Leser den Text davor nehmen soll, ist eine Entscheidung von Max (Abweichung vom veröffentlichten Verfahren, wie die erste Fassung).
+   - Der Proxy antwortete in drei Läufen mit Fehlern (12 × HTTP 500 „cannot schedule new futures after shutdown“ bei DeepSeek, je 4 Zeitüberschreitungen nach 900 s bei gpt-oss und Gemma); die Wiederholung fing alle ab. Ursache auf dem Server nicht angesehen.
 2. Umzug nach `stagekit-topics` (Abschnitt unten, fünf Schritte).
 3. Durchsatzmessung je Modell mit 32, 64, 128, 256 gleichzeitigen Anfragen, auf Ansage von Max (Abschnitt „Parallelität“ unten; Skript im Worktree `/Users/max/projects/argmining27-paper-throughput`, Zweig `throughput-levels`, Commit `f1499d9`, nicht gemergt).
 
-Bei Max: `git push` hier (5 Commits vor `origin`); `scp` von `swap-models.toml` und `swap_proxy.py` aufs Cluster nach den Läufen; Repo `stagekit-topics` auf GitHub anlegen. Nicht gelaufen mit einem Modell: `stagekit_jeong` und die CG-Kette in `/Users/max/projects/fallacy-detection` (Commit `abdbf7cf`).
+Bei Max: `git push` hier (7 Commits vor `origin`); `scp` von `swap-models.toml` und `swap_proxy.py` aufs Cluster nach den Läufen; Repo `stagekit-topics` auf GitHub anlegen. Nicht gelaufen mit einem Modell: `stagekit_jeong` und die CG-Kette in `/Users/max/projects/fallacy-detection` (Commit `abdbf7cf`).
 
 ## Funde der Probe unter labkit vom 29.11.
 
