@@ -87,6 +87,16 @@ Offen daraus:
 - ~~`stagekit/run/pins.py` nennt Stufennamen von Themen im Kern~~ — behoben am 7.12. (`89633a0`): Jedes Thema nennt seine Stufen, deren Ergebnisse ein anderer Lauf übernehmen darf, selbst (`PUBLISHER_STAGE_TYPES` am Themenmodul); mit `stagekit_casa` allein lassen sich die beiden CASA-Ergebnisse festhalten. fallacy-detection nennt seine sieben (dort `7269fffe`), `scripts.pin --list` zeigt 44 Einträge, keiner defekt.
 - ~~`BASELINE_PREDICTION_STAGES` in `stagekit/run/pins.py` nennt vier Stufennamen aus fallacy-detection~~ — behoben am 7.12.: Auch diese Liste steht jetzt am Themenmodul; ein Projekt mit eigenen Baseline-Stufen nennt sie dort und kann deren Vorhersagen unter `baseline.predictions` festhalten. In fallacy-detection geprüft: alle 18 festgehaltenen Baseline-Läufe bieten dieselbe Datei mit derselben Prüfsumme an wie ihr Eintrag, darunter die sechs mit dem alten Stufennamen `ex_combined_binary`.
 
+## Umzug der Themenpakete in ein eigenes Repo `stagekit-topics` — entschieden, nicht begonnen
+
+Entschieden von Max am 8.12.: stagekit wird reines Framework; `stagekit_casa` und `stagekit_jeong` ziehen zusammen in ein zweites Repo `stagekit-topics`, mit ihrer Git-Geschichte. Umsetzen, sobald die neun BIG-bench-Läufe durch sind (`/Users/max/projects/stagekit-testing/stability/runs-3x.tsv`, neun Zeilen), und vor dem ersten registrierten Lauf im Paper-Labor. Reihenfolge:
+
+1. Die fünf geteilten Helfer (`count_reasons`, `failure_of`, `skip_metrics`, `given_parts`, `given_context`) aus `stagekit_casa` ins Framework verschieben; beide Pakete importieren sie von dort.
+2. Neues Repo lokal mit Geschichte anlegen: Pakete, ihre Tests (`tests/test_casa_*.py`, `tests/test_jeong_*.py`), Testdaten (`tests/fixtures/casa/`), README-Abschnitte, der Zusatz `casa` aus `pyproject.toml`; dazu die Angabe, gegen welchen stagekit-Stand es geprüft ist.
+3. In stagekit die Pakete, Tests und Einträge entfernen (`git rm`); die Tests beider Repos grün.
+4. Nutzer umstellen: `/Users/max/projects/stagekit-testing` (Installation), `/Users/max/projects/fallacy-detection` (eigene Jeong-Stufen durch das Paket ersetzen), Hinweis an die Sitzung im Paper-Labor (zwei Stände in `requirements.txt`).
+5. Bei Max: Repo auf GitHub anlegen und erster `git push`.
+
 ## Themenpaket `stagekit_jeong` — gebaut am 8.12., nicht gelaufen
 
 Entschieden von Max am 8.12.: CASA und die Kette nach Jeong, Jang & Park (2025) kommen als Pakete aus stagekit ins Paper-Labor `/Users/max/projects/argmining27-paper`, nicht als Kopie. Das Paket hat drei Stufen (`jeong_augment`, `jeong_query`, `jeong_classify`) und zwei Varianten (`cg` Gegenargument, `ex` Erklärung); Beschreibung und Beispiel-Pipeline in `README.md`. Die Prompts sind aus `/Users/max/projects/fallacy-detection/src/prompts/explanation/` übernommen (gerenderter Text unverändert) und per Prüfsumme festgehalten. Ein Hintergrundfeld der Daten (`background_field`) steht vor den Prämissen (Max, 8.12.: manche Daten haben eines). Geprüft: 39 Tests in `tests/test_jeong_stages.py` und `tests/test_jeong_topic.py`; drei absichtliche Fehler in `stages.py` machten je einen Test rot. Offen:
