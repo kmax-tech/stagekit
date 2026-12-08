@@ -106,7 +106,15 @@ Offen daraus:
 
 ### Worktree `fixes-from-testing` (8.12.), in `main` seit `ee19fbe`
 
-Übernommen am 8.12. nach den BIG-bench-Läufen, 733 Tests grün. Der Worktree `/Users/max/projects/stagekit-fixes` und der Zweig stehen noch; entfernen ist Sache von Max (`git worktree remove /Users/max/projects/stagekit-fixes && git branch -d fixes-from-testing`). `run.py` in stagekit-testing reicht seit 8.12. die Laufnummer als `meta.prompt_nbr` durch (`--prompt-nbr`); mit einem Modell ist das nicht ausprobiert. Der Text darunter ist der Stand vor der Übernahme.
+Übernommen am 8.12. nach den BIG-bench-Läufen, 733 Tests grün. Worktree und Zweig sind am 8.12. entfernt, `main` ist bis `2cbc4b9` auf `origin`. `run.py` in stagekit-testing reicht seit 8.12. die Laufnummer als `meta.prompt_nbr` durch (`--prompt-nbr`).
+
+Vorbereitung der Hauptmessung, entschieden von Max am 8.12.: finale Leserregeln für alle Modelle einschließlich „erste Fassung“ (Gemmas bisherige Läufe sind Diagnose), Abbruchgrund auch bei nicht lesbaren Überarbeitungen (`2cbc4b9`), Budget 8192 für gpt-oss und DeepSeek, drei unabhängige Läufe je Modell. Prüflauf auf vier Argumenten (`/Users/max/projects/stagekit-testing/stability/check_prompt_nbr.sh`, Tabelle `check-prompt-nbr.tsv` daneben, 8.12. 14:14, alle fünf Läufe Exit 0):
+
+- Neue Prompt-Nummer: 0 von 24 Antworten aus dem Cache. Dieselbe Nummer noch einmal: 24 von 24, Urteile und Überarbeitungen identisch. Zwei verschiedene Nummern geben verschiedene Antworten.
+- Der Server nimmt 8192 bei gpt-oss und DeepSeek an. Bei gpt-oss fiel trotzdem in einem der zwei Läufe eine Prämisse mit `finish_reason: length` und leerer Antwort aus: Das höhere Budget beseitigt diese Ausfälle nicht sicher.
+- Gemma mit dem neuen Leser: 18 von 18 Einheiten, 4 von 4 Urteile, 6 Überarbeitungen als erste von mehreren Fassungen gelesen, kein Ausfall.
+
+Nicht gestartet: die drei Läufe je Modell auf BIG-bench-LFD (`stability/bigbench_repeats.sh stability/runs-3x.tsv 3`); sie beginnen auf Ansage von Max. Der Text darunter ist der Stand vor der Übernahme.
 
 `/Users/max/projects/stagekit-fixes` (eigener Worktree, eigene `.venv`), vier Commits, 733 Tests grün. Erst nach den BIG-bench-Läufen in `main` übernehmen (`git merge fixes-from-testing`), weil die Läufe den Code aus diesem Checkout laden:
 
