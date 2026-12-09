@@ -101,13 +101,39 @@ Offen daraus:
 - ~~`stagekit/run/pins.py` nennt Stufennamen von Themen im Kern~~ — behoben am 7.12. (`89633a0`): Jedes Thema nennt seine Stufen, deren Ergebnisse ein anderer Lauf übernehmen darf, selbst (`PUBLISHER_STAGE_TYPES` am Themenmodul); mit `stagekit_casa` allein lassen sich die beiden CASA-Ergebnisse festhalten. fallacy-detection nennt seine sieben (dort `7269fffe`), `scripts.pin --list` zeigt 44 Einträge, keiner defekt.
 - ~~`BASELINE_PREDICTION_STAGES` in `stagekit/run/pins.py` nennt vier Stufennamen aus fallacy-detection~~ — behoben am 7.12.: Auch diese Liste steht jetzt am Themenmodul; ein Projekt mit eigenen Baseline-Stufen nennt sie dort und kann deren Vorhersagen unter `baseline.predictions` festhalten. In fallacy-detection geprüft: alle 18 festgehaltenen Baseline-Läufe bieten dieselbe Datei mit derselben Prüfsumme an wie ihr Eintrag, darunter die sechs mit dem alten Stufennamen `ex_combined_binary`.
 
-## Parallelität am vLLM-Proxy — als Nächstes zu messen (Max, 8.12.)
+## Parallelität am vLLM-Proxy — Durchsatz gemessen am 8./9.12., Betriebswert offen
 
 Das vLLM-Backend begrenzt auf 8 gleichzeitige Anfragen (`stagekit/models/backends/vllm_backend.py:68`), bis gemessen ist, ob die Antworten von der Parallelität abhängen. Befund vom 8.12.: Sie schwanken schon bei gleichbleibend 4 Anfragen. Gemessener Durchsatz vom 7.12. (`/Users/max/projects/argmining27-paper/experiments/explore/runs.tsv`, Paarvergleich, Token je Sekunde bei 1 / 8 / 32 Anfragen): DeepSeek-R1 32B 58 / 330 / 1024, gpt-oss 210 / 942 / 2453; bei 32 ist die Grenze nicht erreicht. Vorhaben, nach den BIG-bench-Läufen und auf Ansage:
 
-- Für alle Modelle die Stufen 32, 64, 128, 256 messen (das Skript dort kennt nur 1, 8, 32) und den Betriebswert festlegen: die Stufe unter der, ab der die Token je Sekunde nicht mehr steigen.
-- Danach `max_safe_workers` auf den Betriebswert setzen.
-- DeepSeek-R1-Distill-Qwen-14B als schnellerer Ersatz: zwei Einträge in `/Users/max/projects/counterfactual-worlds/infra/vllm-swap/swap-models.toml` (`deepseek-r1-qwen14b` Originalgewichte 29,5 GB, `deepseek-r1-qwen14b-awq` 4 Bit 10,0 GB; Commit `1c6e783` dort). Die Datei muss noch aufs Cluster (bei Max). Welche der beiden Fassungen ins Paper geht, entscheidet Max nach der Messung.
+- ~~Für alle Modelle die Stufen 32, 64, 128, 256 messen~~ — gemessen in der Nacht vom 8. auf den 9.12. (Tabelle unten); offen bleibt die Wiederholung für die 14B-Originalgewichte.
+- Offen, Entscheidung von Max: `max_safe_workers` auf einen Betriebswert setzen. Die Messung zeigt den Durchsatz, nicht, ob die Antworten von der Parallelität abhängen.
+- DeepSeek-R1-Distill-Qwen-14B als schnellerer Ersatz: zwei Einträge in `/Users/max/projects/counterfactual-worlds/infra/vllm-swap/swap-models.toml` (`deepseek-r1-qwen14b` Originalgewichte 29,5 GB, `deepseek-r1-qwen14b-awq` 4 Bit 10,0 GB; Commit `1c6e783` dort), seit dem 8.12. abends auf dem Cluster. Welche der beiden Fassungen ins Paper geht, entscheidet Max.
+
+Messung: Skript `experiments/explore/vllm-throughput.py --levels 32 64 128 256` im Worktree `/Users/max/projects/argmining27-paper-throughput` (Commit `f1499d9`), ein Durchgang je Stufe, Läufe unter `experiments/explore/runs/` dort. Erzeugung von Szenarien (lange Antwort), Ausgabe-Token je Sekunde; „lohnt bis“ ist die höchste Stufe, die die Rate noch um mindestens 10 % hebt:
+
+| Modell                    | Lauf                       | 32    | 64    | 128   | 256   | lohnt bis    |
+|---------------------------|----------------------------|-------|-------|-------|-------|--------------|
+| `gemma3-27b-int4`         | `2026-12-08T22-42-31_007b` | 928   | 1 233 | 1 274 | 1 297 | 64           |
+| `gpt-oss-vllm`            | `2026-12-08T22-49-58_e8e3` | 1 993 | 3 275 | 4 858 | 6 865 | 256 und mehr |
+| `deepseek-r1-qwen32b-awq` | `2026-12-08T23-05-36_ffc7` | 616   | 935   | 1 093 | 1 031 | 128          |
+| `deepseek-r1-qwen14b-awq` | `2026-12-08T23-49-33_255e` | 1 372 | 1 624 | 2 336 | 2 266 | 128          |
+| `deepseek-r1-qwen14b`     | `2026-12-09T00-18-40_652f` | 590   | 1 036 | 1 224 | 1 315 | 128          |
+
+Paarvergleich (kurze Antwort), Aufrufe je Minute:
+
+| Modell                    | 32    | 64    | 128         | 256   | lohnt bis    |
+|---------------------------|-------|-------|-------------|-------|--------------|
+| `gemma3-27b-int4`         | 1 090 | 1 298 | 1 151       | 1 100 | 64           |
+| `gpt-oss-vllm`            | 216   | 413   | 590         | 763   | 256 und mehr |
+| `deepseek-r1-qwen32b-awq` | 116   | 118   | 123         | 102   | 64           |
+| `deepseek-r1-qwen14b-awq` | 124   | 195   | 183         | 137   | 64           |
+| `deepseek-r1-qwen14b`     | 79    | 154   | abgebrochen | —     | 64           |
+
+- gpt-oss ist bei 256 nicht gesättigt (von 128 auf 256 noch +41 % bei der Erzeugung); wo seine Grenze liegt, ist nicht gemessen.
+- Die 4-Bit-Fassung des 14B-DeepSeek ist bei der Erzeugung 2,1- bis 2,2-mal so schnell wie der 32B (128 und 256 Anfragen), im Paarvergleich bei 64 Anfragen 1,7-mal.
+- Der Lauf der 14B-Originalgewichte gilt nicht: Er dauerte von 00:18 bis 03:36, im Paarvergleich lief bei 128 Anfragen ein Aufruf in das Zeitlimit von 600 s, und am Ende antwortete der Proxy nicht auf `/health` (labkit: `ServedInstrumentChanged`, Lauf nicht abgeschlossen). Um 04:01 war der Proxy von diesem Rechner aus nicht erreichbar; ob die GPU-Sitzung endete oder der Rechner schlief, ist nicht geklärt. Wiederholen, sobald der Proxy wieder antwortet.
+- Leere Antworten gab es in allen Läufen der drei Denkspur-Modelle vereinzelt (höchstens 6 von 512 Aufrufen, gpt-oss bei 256); warum, ist hier nicht angesehen.
+- Bei 256 enthält die Zeit 25,5 s für das gestaffelte Öffnen der Verbindungen; die Raten dort sind dadurch etwas zu niedrig.
 
 ## Umzug der Themenpakete in ein eigenes Repo `stagekit-topics` — entschieden, nicht begonnen
 
