@@ -12,7 +12,7 @@ Die neun CASA-Läufe auf BIG-bench-LFD (drei je Modell, 15:15 bis 22:16) sind du
    - 64 von 70 ungelesenen Gemma-Überarbeitungen sind ein Text mit angehängter Notiz („**Changes made:**“); ob der Leser den Text davor nehmen soll, ist eine Entscheidung von Max (Abweichung vom veröffentlichten Verfahren, wie die erste Fassung).
    - Der Proxy antwortete in drei Läufen mit Fehlern (12 × HTTP 500 „cannot schedule new futures after shutdown“ bei DeepSeek, je 4 Zeitüberschreitungen nach 900 s bei gpt-oss und Gemma); die Wiederholung fing alle ab. Ursache auf dem Server nicht angesehen.
 2. Umzug nach `stagekit-topics` (Abschnitt unten, fünf Schritte).
-3. Durchsatzmessung je Modell mit 32, 64, 128, 256 gleichzeitigen Anfragen, auf Ansage von Max (Abschnitt „Parallelität“ unten; Skript im Worktree `/Users/max/projects/argmining27-paper-throughput`, Zweig `throughput-levels`, Commit `f1499d9`, nicht gemergt).
+3. Durchsatzmessung je Modell mit 32, 64, 128, 256 gleichzeitigen Anfragen: gemessen in der Nacht zum 9.12., offen sind die Wiederholung für die 14B-Originalgewichte und der Betriebswert (Abschnitt „Parallelität“ unten; Skript im Worktree `/Users/max/projects/argmining27-paper-throughput`, Zweig `throughput-levels`, Commit `f1499d9`, nicht gemergt).
 
 Bei Max: `git push` hier (7 Commits vor `origin`); `scp` von `swap-models.toml` und `swap_proxy.py` aufs Cluster nach den Läufen; Repo `stagekit-topics` auf GitHub anlegen. Nicht gelaufen mit einem Modell: `stagekit_jeong` und die CG-Kette in `/Users/max/projects/fallacy-detection` (Commit `abdbf7cf`).
 
