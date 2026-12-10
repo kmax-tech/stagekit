@@ -62,7 +62,7 @@ class _CliBackend(LLMBackend):
         """Turn raw stdout into the model's text. Raises on error payloads."""
         raise NotImplementedError
 
-    def generate(self, prompt: str, *, redraw: int = 0) -> Answer:
+    def generate(self, prompt: str, *, redraw: int = 0, sample_slot: str | None = None) -> Answer:
         """Run the CLI once and return its text.
 
         Returns:

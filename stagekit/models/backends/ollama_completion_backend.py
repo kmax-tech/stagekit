@@ -162,7 +162,7 @@ class OllamaCompletionBackend(OllamaBackend):
     # --------------------------------------------------
     # Backend API
     # --------------------------------------------------
-    def generate(self, prompt: str, *, redraw: int = 0) -> Answer:
+    def generate(self, prompt: str, *, redraw: int = 0, sample_slot: str | None = None) -> Answer:
         """One untemplated completion on the next server in the round-robin.
 
         Only knobs that are set are sent, so a None leaves the server

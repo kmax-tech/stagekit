@@ -26,18 +26,21 @@ class FakeCache:
     def __init__(self, error=None):
         self.calls = []
         self.redraws = []
+        self.samples = []
         self.error = error
 
-    def complete(self, alias, prompt, *, temperature=None, max_tokens=None, redraw=0):
+    def complete(self, alias, prompt, *, temperature=None, max_tokens=None, redraw=0, sample=None):
         self.calls.append((alias, prompt, temperature, max_tokens))
         self.redraws.append(redraw)
+        self.samples.append(sample)
         if self.error is not None:
             raise self.error
-        return SimpleNamespace(response=_response(f"answer {redraw} to {prompt}"), origin=None)
+        which = f"answer {redraw}" if sample is None else f"answer {redraw} of sample {sample}"
+        return SimpleNamespace(response=_response(f"{which} to {prompt}"), origin=None)
 
 
 class CacheWithoutRedraw:
-    """``Cache.complete`` of a labkit up to 0.119.0: no ``redraw`` argument."""
+    """``Cache.complete`` of a labkit up to 0.119.0: no ``redraw`` argument, and none for a sample."""
 
     def __init__(self):
         self.calls = 0
@@ -125,6 +128,63 @@ def test_a_labkit_without_redraw_ends_the_retry_instead_of_reading_the_same_answ
     assert cache.calls == 1
     assert (result.success, result.attempts, result.error_type) == (False, 2, "backend_contract")
     assert "redraw" in (result.error or "")
+
+
+def test_each_sample_slot_is_its_own_stored_answer():
+    """Three independent answers to one prompt: each slot goes to labkit, which keys it."""
+    cache = FakeCache()
+    model = HarnessModel(model_cfg(backend="labkit"), meta_cfg(max_retries=0), backend=_backend())
+    with answers_through(cache):
+        results = [
+            model._execute_llm_call(
+                prompt="p", parser_fields={}, max_retries=0, prompt_version="v1", item_id="i1", sample_slot=slot,
+            )
+            for slot in ("g1", "g2", "g3")
+        ]
+    assert cache.samples == ["g1", "g2", "g3"]
+    assert [r.raw_response for r in results] == [
+        "answer 0 of sample g1 to p", "answer 0 of sample g2 to p", "answer 0 of sample g3 to p",
+    ]
+
+
+def test_a_call_without_a_sample_slot_names_none_to_labkit():
+    """The stored answers of every run made so far keep their key."""
+
+    class CacheRefusingSample(FakeCache):
+        def complete(self, alias, prompt, *, temperature=None, max_tokens=None, redraw=0):
+            return super().complete(alias, prompt, temperature=temperature, max_tokens=max_tokens, redraw=redraw)
+
+    cache = CacheRefusingSample()
+    with answers_through(cache):
+        assert _backend().generate("p").raw == "answer 0 to p"
+
+
+def test_an_unreadable_answer_of_a_sample_is_drawn_again_within_that_sample():
+    from tests.llm_harness import FakeParser
+
+    cache = FakeCache()
+    model = HarnessModel(
+        model_cfg(backend="labkit"), meta_cfg(max_retries=1), backend=_backend(), parser=FakeParser(script=["none"]),
+    )
+    with answers_through(cache):
+        result = model._execute_llm_call(
+            prompt="p", parser_fields={}, max_retries=1, prompt_version="v1", item_id="i1", sample_slot="g2",
+        )
+    assert (cache.redraws, cache.samples) == ([0, 1], ["g2", "g2"])
+    assert result.raw_response == "answer 1 of sample g2 to p"
+
+
+def test_a_labkit_without_samples_refuses_a_sample_slot_instead_of_reading_one_answer_for_all():
+    """Such a labkit keys the three calls alike and would hand the first answer back three times."""
+    cache = CacheWithoutRedraw()
+    model = HarnessModel(model_cfg(backend="labkit"), meta_cfg(max_retries=3), backend=_backend())
+    with answers_through(cache):
+        result = model._execute_llm_call(
+            prompt="p", parser_fields={}, max_retries=3, prompt_version="v1", item_id="i1", sample_slot="g1",
+        )
+    assert cache.calls == 0
+    assert (result.success, result.attempts, result.error_type) == (False, 1, "backend_contract")
+    assert "sample" in (result.error or "")
 
 
 def test_a_corrupt_entry_stops_too():

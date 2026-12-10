@@ -360,7 +360,7 @@ class _ReplayBackend:
     def __init__(self, name: str) -> None:
         self.name = name
 
-    def generate(self, prompt: str, *, redraw: int = 0):
+    def generate(self, prompt: str, *, redraw: int = 0, sample_slot: str | None = None):
         raise CacheMiss(
             f"replay: backend {self.name!r} was asked for an answer — a "
             f"replay calls no backend"
@@ -863,7 +863,7 @@ class LLMBaseModel(BaseModel, ABC):
         """
         try:
             self.llm_stats.record_llm_call()
-            answer = self.backend.generate(ctx.prompt, redraw=redraw)
+            answer = self.backend.generate(ctx.prompt, redraw=redraw, sample_slot=ctx.sample_slot)
             raw = answer.raw or ""
             thinking = answer.thinking or ""
             finish_reason = answer.finish_reason

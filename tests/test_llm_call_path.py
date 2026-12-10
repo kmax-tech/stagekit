@@ -205,9 +205,9 @@ class _RacingBackend(FakeBackend):
         self.model = model
         self.foreign_value = foreign_value
 
-    def generate(self, prompt: str, *, redraw: int = 0) -> Answer:
+    def generate(self, prompt: str, *, redraw: int = 0, sample_slot: str | None = None) -> Answer:
         """Answer, but let the other thread write first."""
-        answer = super().generate(prompt, redraw=redraw)
+        answer = super().generate(prompt, redraw=redraw, sample_slot=sample_slot)
         key, _ = self.model._build_cache_key("fake", prompt, "binary", "v1", "ds")
         self.model.cache.get_or_set(
             key=key,
@@ -517,6 +517,15 @@ class TestSampleSlots:
             prompt_version="v1", dataset_id="ds", item_id="i1",
             sample_slot=sample_slot,
         )
+
+    def test_the_slot_reaches_the_backend(self, tmp_path):
+        """A backend that stores answers itself (labkit) needs the slot to tell the draws apart."""
+        model = self._model(tmp_path, script=[Answer(raw="A"), Answer(raw="B")])
+
+        self._call(model, sample_slot="v1")
+        self._call(model)
+
+        assert model.backend.sample_slots == ["v1", None]
 
     def test_each_slot_is_its_own_draw(self, tmp_path):
         model = self._model(tmp_path, script=[Answer(raw="A"), Answer(raw="B")])

@@ -129,7 +129,7 @@ class LLMBackend(ABC):
         return value
 
     @abstractmethod
-    def generate(self, prompt: str, *, redraw: int = 0) -> Answer:
+    def generate(self, prompt: str, *, redraw: int = 0, sample_slot: str | None = None) -> Answer:
         """One answer of the model to PROMPT.
 
         Args:
@@ -140,4 +140,9 @@ class LLMBackend(ABC):
                 backend that stores answers must give another answer for
                 each number (labkit); one that asks the model on every call
                 does so anyway and ignores it.
+            sample_slot: Which of several independent answers to this prompt
+                the task asks for (its ``sample_slot`` field); None when it
+                asks for one. A backend that stores answers must keep each
+                slot's answers apart (labkit); one that asks the model on
+                every call ignores it.
         """

@@ -174,7 +174,7 @@ class _StoringBackend:
         self.stored: dict[int, Answer] = {}
         self.drawn_fresh: list[int] = []
 
-    def generate(self, prompt: str, *, redraw: int = 0) -> Answer:
+    def generate(self, prompt: str, *, redraw: int = 0, sample_slot: str | None = None) -> Answer:
         if redraw in self.stored:
             return self.stored[redraw]
         step = self.fresh.pop(0)

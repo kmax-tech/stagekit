@@ -135,7 +135,7 @@ class OllamaBackend(LLMBackend):
     # --------------------------------------------------
     # Backend API
     # --------------------------------------------------
-    def generate(self, prompt: str, *, redraw: int = 0) -> Answer:
+    def generate(self, prompt: str, *, redraw: int = 0, sample_slot: str | None = None) -> Answer:
         """Send one prompt to the next server in the round-robin.
 
         Returns:
