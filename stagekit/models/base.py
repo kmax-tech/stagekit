@@ -24,6 +24,12 @@ from stagekit.models.backends.factory import (
     counts_toward_identity,
 )
 from stagekit.models.llm_cache import CacheCorruptionError, CacheMiss, LLMCache
+from stagekit.models.outcomes import (
+    AttemptOutcome,
+    CallOutcome,
+    answer_outcome,
+    call_outcome,
+)
 from stagekit.parsers.base import BaseResponseParser, ParserContractError
 from stagekit.parsers.repair import AnswerRefusedError, AnswerRepair
 from stagekit.prompts.base import PromptRenderer, PromptTemplate
@@ -197,7 +203,24 @@ class LLMCallResult:
     # the replayed run lists as failed; nothing was read, nothing called.
     source: str = "llm"
     success: bool = False
+    # Passes of the retry loop: answers_drawn + infrastructure_errors.
     attempts: int = 0
+    # What each pass brought, in order (stagekit/models/outcomes.py): an
+    # answer of the model, sorted by what the parser made of it, or
+    # "infrastructure" for a backend error, which brought no answer. Empty
+    # for a cache hit and a replay miss: no pass was made.
+    attempt_outcomes: tuple[AttemptOutcome, ...] = ()
+    # Answers the model gave in this call, and how many it may give
+    # (meta.max_retries + 1). A backend error counts in neither.
+    answers_drawn: int = 0
+    answers_allowed: int = 1
+    # Passes that ended in a backend error: whatever the backend raised,
+    # also an error no retry can fix.
+    infrastructure_errors: int = 0
+    # True when such an error ended the call at once (auth, a refused
+    # request, a backend contract fault). The outcome is "lost" then too,
+    # but asking again brings nothing until the configuration is fixed.
+    stopped_on_fatal_error: bool = False
     error: str | None = None
     error_type: str | None = None
     raw_response: str | None = None
@@ -213,6 +236,25 @@ class LLMCallResult:
     # record, not a verdict: whether a repaired answer enters a number is
     # the experiment's evaluation rule; stagekit counts it like any other.
     repair: AnswerRepair | None = None
+
+    @property
+    def outcome(self) -> CallOutcome:
+        """What became of the call (``stagekit.models.outcomes.call_outcome``).
+
+        Returns:
+            "answered" for a result with a value, a cache hit included.
+            "unreadable" | "truncated" | "empty": the model gave every answer
+            it was allowed and the parser read none; the word is the last
+            answer's. "lost": the model gave fewer answers than allowed,
+            because backend errors came in between or ended the call; a
+            replay miss for an item the replayed run lists as failed is
+            "lost" too, since that run stored no answer for it. So is a
+            failed result built by hand without attempt_outcomes: with no
+            recorded answer, fewer answers came than were allowed.
+        """
+        if self.success:
+            return "answered"
+        return call_outcome(self.attempt_outcomes, self.answers_allowed)
 
     @staticmethod
     def summarize(results: list["LLMCallResult"]) -> dict[str, Any]:
@@ -286,6 +328,20 @@ class _AttemptResult:
     @property
     def success(self) -> bool:
         return self.parsed is not None
+
+    @property
+    def brought_an_answer(self) -> bool:
+        """Whether the model answered in this attempt: a parsed answer or one
+        the parser refused. Any other error type means the backend raised:
+        a transient error or one no retry can fix."""
+        return self.success or self.error_type == "parse_failure"
+
+    @property
+    def outcome(self) -> AttemptOutcome:
+        """What this attempt brought (``stagekit.models.outcomes``)."""
+        if not self.brought_an_answer:
+            return "infrastructure"
+        return answer_outcome(answer=self.raw, finish_reason=self.finish_reason, readable=self.success)
 
 
 # ============================================================
@@ -418,23 +474,37 @@ class LLMBaseModel(BaseModel, ABC):
         if replay:
             return self._replay_miss(ctx)
 
-        # Retry loop
+        # Retry loop. Two budgets, kept apart: answers of the model
+        # (max_retries + 1; an answer the parser refused is asked again) and
+        # backend errors (refused connection, time limit, server error;
+        # meta.max_infrastructure_retries + 1). A backend error brought no
+        # answer and uses up none.
+        answers_allowed = max_retries + 1
+        infrastructure_retries = self.meta_cfg.max_infrastructure_retries
+        infrastructure_errors_allowed = (max_retries if infrastructure_retries is None else infrastructure_retries) + 1
         last_raw = ""
         last_finish_reason = FINISH_REASON_UNKNOWN
         last_repair = None
         last_error = None
         last_error_type = None
-        attempts_made = 0
         fatal = False
+        attempt_outcomes: list[AttemptOutcome] = []
+        answers_drawn = 0
+        infrastructure_errors = 0
         # Answers so far that came back and did not parse. It numbers the
         # answer asked for next (LLMBackend.generate, redraw); an attempt
-        # that brought no answer (transport error) does not advance it. A
+        # that brought no answer (backend error) does not advance it. A
         # backend may refuse a redraw as a fatal error (labkit without
         # `redraw`): the loop then ends below with that error's type.
         unparsed_answers = 0
-        for attempt in range(max_retries + 1):
-            attempts_made = attempt + 1
+        while True:
+            attempt = len(attempt_outcomes)
             ar = self._single_attempt(ctx, attempt, redraw=unparsed_answers)
+            attempt_outcomes.append(ar.outcome)
+            if ar.brought_an_answer:
+                answers_drawn += 1
+            else:
+                infrastructure_errors += 1
             if ar.error_type == "parse_failure":
                 unparsed_answers += 1
             if ar.raw:  # keep the most recent non-empty raw, with what belongs to it
@@ -455,32 +525,40 @@ class LLMBaseModel(BaseModel, ABC):
                 # the most recent non-empty answer.
                 return LLMCallResult(
                     value=ar.parsed, source=ar.source, success=True,
-                    attempts=attempt + 1, raw_response=last_raw,
+                    attempts=len(attempt_outcomes), raw_response=last_raw,
                     finish_reason=last_finish_reason if ar.raw else ar.finish_reason,
                     repair=last_repair,
+                    attempt_outcomes=tuple(attempt_outcomes), answers_drawn=answers_drawn,
+                    answers_allowed=answers_allowed, infrastructure_errors=infrastructure_errors,
                 )
             # Don't retry fatal (non-transient) errors
             if ar.error_type in _FATAL_ERROR_TYPES:
                 fatal = True
                 break
-            if attempt < max_retries:
-                self.llm_stats.record_retry()
-                # Parse failures (200 OK, wrong format) → retry immediately.
-                # API/network errors → exponential backoff.
-                if ar.error_type != "parse_failure":
-                    delay = min(0.5 * (2 ** attempt), 30) + random.uniform(0, 0.5)
-                    time.sleep(delay)
+            if answers_drawn == answers_allowed:  # every allowed answer came, none was read
+                break
+            if infrastructure_errors == infrastructure_errors_allowed:  # the call is lost
+                break
+            self.llm_stats.record_retry()
+            # An unreadable answer (200 OK, wrong format) → ask again at once.
+            # A backend error → exponential backoff over the backend errors.
+            if not ar.brought_an_answer:
+                delay = min(0.5 * (2 ** (infrastructure_errors - 1)), 30) + random.uniform(0, 0.5)
+                time.sleep(delay)
 
-        # Out of attempts, or stopped early on a fatal error.
+        # Out of answers or over the backend-error limit, or stopped early on a fatal error.
         self._record_final_failure(
-            ctx, last_raw, attempts_made, retries_exhausted=not fatal,
+            ctx, last_raw, len(attempt_outcomes), retries_exhausted=not fatal,
         )
         return LLMCallResult(
             value=None, source="llm", success=False,
-            attempts=attempts_made,
+            attempts=len(attempt_outcomes),
             error=last_error, error_type=last_error_type,
             raw_response=last_raw, finish_reason=last_finish_reason,
             repair=last_repair,
+            attempt_outcomes=tuple(attempt_outcomes), answers_drawn=answers_drawn,
+            answers_allowed=answers_allowed, infrastructure_errors=infrastructure_errors,
+            stopped_on_fatal_error=fatal,
         )
 
     # --------------------------------------------------
@@ -594,6 +672,7 @@ class LLMBaseModel(BaseModel, ABC):
                 error="listed as failed in the replayed run "
                       "(meta.replay_failed_items)",
                 error_type="replay_listed_failure",
+                answers_allowed=ctx.max_retries + 1,
             )
         raise CacheMiss(
             f"replay: no cache entry for item {item!r} — key {ctx.cache_key}, "
@@ -854,7 +933,7 @@ class LLMBaseModel(BaseModel, ABC):
             self.llm_stats.record_failed_item(ctx.backend_name, str(ctx.item_id))
 
         logger.error(
-            "FINAL FAILURE (backend=%s, item_id=%s, attempts=%d of %d allowed, "
+            "FINAL FAILURE (backend=%s, item_id=%s, attempts=%d, answers allowed=%d, "
             "reason=%s)\nRaw output:\n%s",
             ctx.backend_name, ctx.item_id, attempts, ctx.max_retries + 1,
             "retries exhausted" if retries_exhausted else "fatal error, not retried",

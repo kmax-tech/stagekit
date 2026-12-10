@@ -237,10 +237,11 @@ class TestRetryBehaviour:
     def test_error_message_and_type_describe_the_same_attempt(self):
         """Carried forward separately, a parse failure that follows a backend
         error reports the backend error's message under the parse failure's
-        type — two attempts fused into one bogus report."""
+        type — two attempts fused into one bogus report. The backend error
+        uses up no answer, so both allowed answers are drawn after it."""
         model = HarnessModel(
             backend=FakeBackend(script=[ValueError("boom")], answer=Answer(raw="junk")),
-            parser=FakeParser(script=["none"]),
+            parser=FakeParser(script=["none", "none"]),
         )
 
         result = _call(model, max_retries=1)

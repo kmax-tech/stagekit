@@ -224,7 +224,16 @@ class MetaConfig:
     labkit_run_id: str = ""
     prompt_nbr: int = 1
     max_workers: int = 50
+    # Answers a call may draw from the model beyond the first: an answer the
+    # parser could not read is asked again, up to max_retries + 1 answers.
     max_retries: int = 10
+    # Backend errors (refused connection, time limit, server error) a call
+    # tolerates beyond the first. Such an attempt brought no answer and uses
+    # up none of max_retries; past this limit the call ends "lost"
+    # (stagekit/models/outcomes.py). None: as many as max_retries. The two
+    # limits add up: a call makes at most max_retries + 1 passes that bring
+    # an answer and max_infrastructure_retries + 1 that bring none.
+    max_infrastructure_retries: int | None = None
     # Whether the parser may repair a model answer before reading it
     # (json_repair; stagekit/parsers/repair.py). Off, an answer the repair
     # would change is refused: a parse failure (error_type parse_failure,

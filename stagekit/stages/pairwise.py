@@ -13,24 +13,29 @@ the row artifact ``choices`` (JSONL):
     form, order   the form and "lr" | "rl"
     first, second the options' ids (``option_id_fields``), else "first" / "second"
     prompt_sha256 sha256 of the prompt as sent
-    answer        the raw answer, never repaired; for a call that ended in a
-                  parse failure, the last answer that was not empty ("" when
-                  all were)
+    answer        the raw answer, never repaired; for a call without a
+                  read answer, the last answer that was not empty ("" when
+                  all were or none came)
     letter        "A" | "B" | None, by the stage's ``parser`` (``{"letter": ...}``).
-                  None is an unreadable answer: with ``ab_letter`` the
-                  first answer, with ``ab_letter_required`` a call whose
-                  ``meta.max_retries`` + 1 attempts ran out, the last of
-                  them on an answer without a letter
+                  None is a call without a read letter; ``outcome`` says why
     chosen        "first" | "second" | None — the option the letter picked
     finish_reason as the backend reported it
-    attempts      passes of stagekit's retry loop until an answer parsed or
-                  the attempts ran out (``LLMCallResult.attempts``): 1 when the first answer
-                  did; each answer that did not parse and each backend
-                  error adds one, without saying which. An answer the
-                  labkit backend read from labkit's cache counts like one
-                  the model gave; labkit's own transport retries inside one
-                  pass are not counted. 0 for a hit in stagekit's cache of
-                  parsed answers
+    outcome       what became of the call (``stagekit.models.outcomes``):
+                  "answered"; "unreadable" | "truncated" | "empty" — the model
+                  gave all ``meta.max_retries`` + 1 answers and the parser
+                  read none (with ``ab_letter`` an answer without a letter
+                  parses, so the row is "answered" with letter None);
+                  "lost" — backend errors are why answers are missing. A
+                  lost call stops the stage; with ``skip_lost_calls`` it is
+                  a row and the stage goes on
+    attempt_outcomes  what each pass of the retry loop brought, in order: an
+                  answer's outcome, or "infrastructure" for a backend error.
+                  Empty for a hit in stagekit's cache of parsed answers
+    answers_drawn, infrastructure_errors  the two counts of those passes. An
+                  answer the labkit backend read from labkit's cache counts
+                  like one the model gave; labkit's own transport retries
+                  inside one pass are not counted
+    attempts      answers_drawn + infrastructure_errors
     + keep_fields copied from the record
 """
 
@@ -90,6 +95,10 @@ class PairwiseChoiceStage(LLMWorkflowStage):
         row_id: str.format template of the row id over the record's fields, ``form`` and ``order``
             (default "{id}|{form}|{order}").
         keep_fields: record fields copied into every row (default none).
+        skip_lost_calls: true writes a call lost to backend errors as a row with outcome "lost"
+            and goes on; false (default) stops the stage there, so that the same command asks it
+            again. What an evaluation does with an item that lacks a comparison is the project's
+            rule; the fold drops a pair with a missing order (``BradleyTerryStage``).
     """
 
     requires_data = True
@@ -101,6 +110,7 @@ class PairwiseChoiceStage(LLMWorkflowStage):
     optional_config: ClassVar[list[str]] = [
         *LLMWorkflowStage.optional_config,
         "option_id_fields", "slots", "context_fields", "row_id", "keep_fields", "batch_size",
+        "skip_lost_calls",
     ]
 
     @classmethod
@@ -122,20 +132,24 @@ class PairwiseChoiceStage(LLMWorkflowStage):
         context = co.get("context_fields", {})
         if not (isinstance(context, dict) and all(isinstance(v, str) for v in context.values())):
             errors.append(f"{where}: context_fields must map placeholders to record fields, got {context!r}")
+        if not isinstance(co.get("skip_lost_calls", False), bool):
+            errors.append(f"{where}: skip_lost_calls must be true or false, got {co['skip_lost_calls']!r}")
         return errors
 
     def run(self, model, data, ctx: StageContext) -> StageResult:  # type: ignore[override]
         """0 read the config · 1 per form: build the tasks (``_tasks``), ask them (``run_llm_step``),
         turn each result into a row (``_row``) · 2 refuse duplicate row ids · 3 return the rows.
 
-        Ends early: a record without a named field raises KeyError (1); a lost call — one that
-        failed with anything but error type ``parse_failure`` — raises RuntimeError (1); a parser
-        result without ``letter`` raises ValueError (1); two rows under one id raise ValueError (2).
-        A call that ended in a parse failure ends nothing: it is a row with letter None.
+        Ends early: a record without a named field raises KeyError (1); a lost call — backend
+        errors are why it has no answer — raises RuntimeError (1) unless ``skip_lost_calls`` is
+        true; a parser result without ``letter`` raises ValueError (1); two rows under one id
+        raise ValueError (2). A call whose answers all came and were not read ends nothing: it is
+        a row with letter None.
         """
         stage_name = ctx.stage_cfg.name
         co = self.get_config(ctx.stage_cfg)  # 0
         records = self.resolve_data(data)
+        skip_lost_calls = co.get("skip_lost_calls", False)
 
         rows: list[dict] = []
         results: list[LLMCallResult] = []
@@ -144,7 +158,8 @@ class PairwiseChoiceStage(LLMWorkflowStage):
             step = self.run_llm_step(model, prompt=template_name, parser=co["parser"],
                                      tasks=[task["fields"] for task in tasks], ctx=ctx, label=template_name,
                                      batch_size=co.get("batch_size"))
-            rows += [self._row(task, template_name, co["parser"], result) for task, result in zip(tasks, step, strict=True)]
+            rows += [self._row(task, template_name, co["parser"], result, skip_lost_calls=skip_lost_calls)
+                     for task, result in zip(tasks, step, strict=True)]
             results += step
 
         ids = [row["id"] for row in rows]  # 2
@@ -153,7 +168,9 @@ class PairwiseChoiceStage(LLMWorkflowStage):
             raise ValueError(f"{stage_name}: row ids are not unique (row_id {co.get('row_id', DEFAULT_ROW_ID)!r}): {doubled[:5]}")
 
         return StageResult(  # 3
-            metrics={"count": len(rows), "unreadable": sum(r["letter"] is None for r in rows),
+            metrics={"count": len(rows),
+                     "unreadable": sum(r["letter"] is None and r["outcome"] != "lost" for r in rows),
+                     "lost": sum(r["outcome"] == "lost" for r in rows),
                      **LLMCallResult.summarize(results)},
             artifacts={f"{stage_name}.choices": rows},
             data=data,
@@ -192,28 +209,38 @@ class PairwiseChoiceStage(LLMWorkflowStage):
         return tasks
 
     @staticmethod
-    def _row(task: dict, template_name: str, parser_name: str, result: LLMCallResult) -> dict:
-        """The row of one call: the task's row fields, the sent prompt's sha256, answer, letter and choice.
+    def _row(task: dict, template_name: str, parser_name: str, result: LLMCallResult, *,
+             skip_lost_calls: bool = False) -> dict:
+        """The row of one call: the task's row fields, the sent prompt's sha256, answer, letter, choice
+        and what became of the call (``LLMCallResult.outcome``).
 
-        A call that failed with error type ``parse_failure`` — its last
-        attempt brought an answer the parser refused; earlier attempts may
-        have failed otherwise — is a row with letter None and the last
-        answer that was not empty. A call whose last attempt failed
-        otherwise (transport, a refused request, a backend fault) is a lost
-        call, also when an earlier attempt left a raw answer.
+        A call whose allowed answers all came and were not read is a row
+        with letter None and the last answer that was not empty. A lost
+        call — the model gave fewer answers than allowed, because backend
+        errors came in between or ended the call — stops the stage, also
+        when an earlier attempt left a raw answer; with ``skip_lost_calls``
+        it is a row with letter None and outcome "lost".
 
         Raises:
-            RuntimeError: The call was lost.
+            RuntimeError: The call was lost and ``skip_lost_calls`` is false; or it ended on an
+                error no retry can fix (``LLMCallResult.stopped_on_fatal_error``), whatever the switch.
             ValueError: The parser returned no ``letter``.
         """
         from stagekit.parsers.registry import get_parser
         from stagekit.prompts.registry import get_prompt
 
         row = task["row"]
-        last_attempt_unparsed = not result.success and result.error_type == "parse_failure"
-        if result.raw_response is None or not (result.success or last_attempt_unparsed):
-            raise RuntimeError(f"{row['id']}: the call failed ({result.error_type}: {result.error})")
-        if last_attempt_unparsed:
+        outcome = result.outcome
+        if result.stopped_on_fatal_error:  # not skipped: every call would fail the same way
+            raise RuntimeError(
+                f"{row['id']}: the call ended on an error no retry can fix ({result.error_type}: {result.error}); "
+                f"fix the configuration, skip_lost_calls does not apply")
+        if outcome == "lost" and not skip_lost_calls:
+            raise RuntimeError(
+                f"{row['id']}: the call is lost to backend errors ({result.error_type}: {result.error}) after "
+                f"{result.answers_drawn} of {result.answers_allowed} answers. Run the same command again; "
+                f"skip_lost_calls writes it as a row with outcome 'lost' instead")
+        if outcome != "answered":
             letter = None
         elif isinstance(result.value, dict) and "letter" in result.value:
             letter = result.value["letter"]
@@ -221,8 +248,11 @@ class PairwiseChoiceStage(LLMWorkflowStage):
             raise ValueError(f"parser '{parser_name}' returned no 'letter' for {row['id']}: {result.value!r}")
         fields = get_parser(parser_name).prepare_fields(dict(task["fields"]))
         prompt = PromptRenderer.render(get_prompt(template_name), fields)
-        return {**row, "prompt_sha256": hashlib.sha256(prompt.encode()).hexdigest(), "answer": result.raw_response,
+        return {**row, "prompt_sha256": hashlib.sha256(prompt.encode()).hexdigest(),
+                "answer": result.raw_response or "",
                 "letter": letter, "chosen": chosen_option(row["order"], letter), "finish_reason": result.finish_reason,
+                "outcome": outcome, "attempt_outcomes": list(result.attempt_outcomes),
+                "answers_drawn": result.answers_drawn, "infrastructure_errors": result.infrastructure_errors,
                 "attempts": result.attempts}
 
 

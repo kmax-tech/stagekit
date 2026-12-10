@@ -36,7 +36,9 @@ class _FakeModel:
         for task in tasks:
             value = self.answer(template.name, task)
             if value is None:
-                out.append(LLMCallResult(value=None, success=False, error="boom", error_type="timeout"))
+                out.append(LLMCallResult(value=None, success=False, error="boom", error_type="timeout", attempts=3,
+                    answers_drawn=1, answers_allowed=3, infrastructure_errors=2,
+                    attempt_outcomes=("unreadable", "infrastructure", "infrastructure")))
             else:
                 out.append(LLMCallResult(value=value, success=True))
         return out
@@ -103,7 +105,9 @@ class TestAugment:
     def test_a_failed_call_is_a_skip_that_says_why(self, tmp_path):
         model = _FakeModel(lambda name, task: None if task["item_id"] == "a1" else {"augmentation": "x"})
         result = _augment(model, tmp_path)
-        assert {"id": "a1", "reason": "llm_failed", "error_type": "timeout", "error": "boom"} in \
+        assert {"id": "a1", "reason": "llm_failed",
+                "outcome": "lost", "attempt_outcomes": ["unreadable", "infrastructure", "infrastructure"],
+                "answers_drawn": 1, "infrastructure_errors": 2, "error_type": "timeout", "error": "boom"} in \
             result.artifacts["jeong_augment.skipped"]
         assert [e["id"] for e in result.artifacts["jeong_augment.augmentations"]] == ["a2"]
         assert result.metrics["skipped_by_reason"] == {"no_premise": 1, "llm_failed": 1}

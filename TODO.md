@@ -159,23 +159,24 @@ Entschieden von Max am 8.12.: CASA und die Kette nach Jeong, Jang & Park (2025) 
 - Umgebungen, die stagekit editierbar installiert haben, kennen das neue Paket erst nach `pip install -e . --no-deps` (hier in `.venv` gemacht; in `/Users/max/projects/stagekit-testing/.venv` nicht, dort laufen Läufe).
 - Einbindung ins Paper-Labor (stagekit in `requirements.txt`, Themenliste, Bereich 05) macht die Sitzung, die dort den Plan führt.
 
-## Versuche je Aufruf und verlorene Aufrufe — Wunsch aus dem Paper-Labor, 10.12., nicht begonnen
+## Versuche je Aufruf und verlorene Aufrufe — im Kern seit 10.12., das Paper-Labor stellt noch um
 
-Das Paper-Labor (`/Users/max/projects/argmining27-paper`) hat zwei Dinge um stagekit herum gebaut, die in den Kern gehören. Umziehen erst nach dessen Probelauf mit echten Modellen (Max, 2026-12-10): Die Lösung dort hat noch keinen echten Infrastrukturfehler gesehen, und sie ändert, was eine Ergebniszeile enthält.
+Wunsch aus dem Paper-Labor (`/Users/max/projects/argmining27-paper`). Max hat am 2026-12-10 entschieden, nicht auf dessen Probelauf zu warten: Die Änderung ist ohnehin nötig. Gebaut und mit Ersatzantworten geprüft; **gegen ein echtes Modell und einen echten Infrastrukturfehler noch nicht gelaufen** (am Proxy maß zur selben Zeit eine andere Sitzung).
 
-- **Getrenntes Budget.** Die Wiederholschleife (`stagekit/models/base.py`, `_execute_llm_call`) zählt Antworten, die sich nicht lesen ließen, und Infrastrukturfehler (abgewiesene Verbindung, Zeitlimit, Serverfehler) im selben Budget `meta.max_retries + 1`. Ein Aufruf mit zwei Zeitlimits hat dann nur noch eine Modellantwort. Gewünscht: N Modellantworten je Aufruf, Infrastrukturfehler daneben mit eigener Grenze.
-- **Ausgang je Versuch.** `LLMCallResult` trägt die Zahl der Durchgänge, die letzte nicht leere Antwort und den letzten Fehler. Gewünscht: je Versuch, was er gebracht hat (Antwort mit Abbruchgrund, oder Infrastrukturfehler mit Meldung), sodass jede Stufe „verloren“ (weniger als N Modellantworten wegen Infrastrukturfehlern) von „unlesbar“ (N Modellantworten, keine lesbar), „abgeschnitten“ und „leer“ trennen kann.
-- **Verlorener Paarvergleich.** `pairwise_choice` bricht bei einem verlorenen Aufruf ab (`_row`, RuntimeError). Gewünscht als Schalter: den Vergleich als Zeile mit Ausgang „verloren“ schreiben und weiterlaufen. Was die Auswertung mit einem Argument tut, dem ein Vergleich fehlt, bleibt Sache des Projekts.
-- **Betrifft auch die Themenpakete.** `stagekit_jeong` und `stagekit_casa` schreiben einen ausgefallenen Aufruf als Skip mit `error_type` des letzten Durchgangs (`failure_of`). Endet ein Aufruf nach einem Infrastrukturfehler mit einer unlesbaren Antwort, steht dort `parse_failure`, obwohl ihm Modellantworten fehlen. Mit dem Ausgang je Versuch im Kern bekämen ihre Skip-Zeilen dieselbe Trennung; an Prompts, Parsern und Wertbildung ändert sich nichts.
+Was jetzt im Kern steht:
 
-Vorlage im Paper-Labor, mit Tests auf Ersatzantworten:
+- **Getrenntes Budget.** Die Wiederholschleife (`stagekit/models/base.py`, `_execute_llm_call`) zieht bis zu `meta.max_retries + 1` Antworten des Modells. Ein Infrastrukturfehler (abgewiesene Verbindung, Zeitlimit, Serverfehler) hat keine Antwort gebracht und verbraucht keine; er hat eine eigene Grenze, `meta.max_infrastructure_retries` (nicht gesetzt: so viele wie `meta.max_retries`). Die Wartezeit wächst mit den Infrastrukturfehlern, nicht mit den Antworten.
+- **Ausgang je Versuch.** `LLMCallResult` trägt `attempt_outcomes`, `answers_drawn`, `answers_allowed`, `infrastructure_errors` und die Eigenschaft `outcome`: „answered“, „unreadable“, „truncated“, „empty“ (alle erlaubten Antworten kamen, keine war lesbar) oder „lost“ (Antworten fehlen wegen Infrastrukturfehlern). Die zwei Regeln stehen in `stagekit/models/outcomes.py` (`answer_outcome`, `call_outcome`).
+- **Verlorener Paarvergleich.** `pairwise_choice` entscheidet „verloren“ über `outcome` und bricht dort weiter ab; mit `skip_lost_calls: true` schreibt die Stufe eine Zeile mit `outcome` „lost“ und läuft weiter. Jede Zeile trägt `outcome`, `attempt_outcomes`, `answers_drawn`, `infrastructure_errors`.
+- **Themenpakete.** Die Skip-Zeilen von `stagekit_jeong` und `stagekit_casa` tragen dieselben vier Felder neben `error_type` und `error` (`stagekit_casa/checks.py`, `failure_of`).
 
-- `/Users/max/projects/argmining27-paper/lib/argmining_topic/attempt_log.py`: Hülle um labkits `Cache.complete`, die jeden Versuch festhält und Infrastrukturfehler getrennt wiederholt.
-- `/Users/max/projects/argmining27-paper/lib/methods.py`, `answer_outcome` und `call_outcome`: die Regel, wie aus den Versuchen der Ausgang eines Aufrufs wird.
-- `/Users/max/projects/argmining27-paper/lib/argmining_topic/stages.py`, Stufe `scenario_comparison`: Ableitung von `PairwiseChoiceStage` mit dem Schalter `skip_lost_comparisons`.
-- `/Users/max/projects/argmining27-paper/tests/test_chain_on_stand_ins.py`, `test_an_infrastructure_error_uses_up_no_answer_and_the_next_run_makes_up_for_it`: der Ablauf, den ein Test hier nachstellen müsste.
+Verhalten, das sich dadurch ändert: Ein Aufruf mit Infrastrukturfehlern zwischen unlesbaren Antworten zieht jetzt alle erlaubten Antworten, statt früher zu enden. Ein Aufruf, dessen letzter Versuch eine unlesbare Antwort war, dem aber Antworten fehlen, heißt im Paarvergleich jetzt „lost“ statt „unlesbar“.
 
-Bis dahin gilt im Paper-Labor für die Stufen aus stagekit: Ein Lauf ist erst vollständig, wenn er ohne Infrastrukturfehler durchgelaufen ist; dasselbe Kommando wird wiederholt.
+Offen:
+
+- **Paper-Labor umstellen** (dort, nicht hier; in dem Repo arbeitet eine andere Sitzung): `lib/argmining_topic/attempt_log.py` und `answer_outcome`/`call_outcome` in `lib/methods.py` durch den Kern ersetzen, die Ableitung `ScenarioComparison` durch `pairwise_choice` mit `skip_lost_calls`. Zu klären dabei: Das Labor wiederholt einen Infrastrukturfehler zweimal je Antwort (`INFRASTRUCTURE_ATTEMPTS`), der Kern zählt die Fehler je Aufruf (`meta.max_infrastructure_retries`); die direkte Frage und die Likelihood-Frage laufen dort ohne stagekit-Stufe und lesen das Protokoll je Versuch selbst.
+- **Echter Lauf:** ein Durchgang mit einem echten Modell, bei dem ein Infrastrukturfehler vorkommt (etwa ein Modellwechsel am Proxy mitten im Lauf), und die Zeilen ansehen.
+- **Zählung im Laufbericht:** `llm_stats` zählt Wiederholungen und Fehlerarten wie bisher, aber nicht die Aufrufe je Ausgang. Ob das gebraucht wird, zeigt der Probelauf des Labors.
 
 ## Notiert, nicht geplant
 

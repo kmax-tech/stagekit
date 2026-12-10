@@ -63,8 +63,9 @@ class _FakeCasaModel:
         out = []
         for task in tasks:
             if task["item_id"] in self.fail:
-                out.append(LLMCallResult(value=None, success=False, error="boom",
-                                         error_type="timeout"))
+                out.append(LLMCallResult(value=None, success=False, error="boom", error_type="timeout", attempts=3,
+                                         answers_drawn=1, answers_allowed=3, infrastructure_errors=2,
+                                         attempt_outcomes=("unreadable", "infrastructure", "infrastructure")))
                 continue
             if template.name == "casa_claim_extract":
                 idx = None if task["item_id"] in self.unparseable else task["n_claims"] - 1
@@ -235,7 +236,9 @@ class TestClaimExtract:
         result = CasaClaimExtractStage().run(
             model, RECORDS, _ctx("casa_claim_extract", "casa_claim_extract", tmp_path),
         )
-        assert {"id": "r1", "reason": "llm_failed", "error_type": "timeout", "error": "boom"} in \
+        assert {"id": "r1", "reason": "llm_failed",
+                "outcome": "lost", "attempt_outcomes": ["unreadable", "infrastructure", "infrastructure"],
+                "answers_drawn": 1, "infrastructure_errors": 2, "error_type": "timeout", "error": "boom"} in \
             result.artifacts["casa_claim_extract.skipped"]
 
     def test_total_skip_raises(self, tmp_path):
@@ -346,9 +349,11 @@ class TestIntervene:
         model = _FakeCasaModel(fail={"r3|p0", "r1|p0|u1"})
         skipped = _intervene(model, tmp_path).artifacts["casa_intervene.skipped"]
         assert {"id": "r3", "premise_index": 0, "reason": "llm_failed",
-                "error_type": "timeout", "error": "boom"} in skipped
+                "outcome": "lost", "attempt_outcomes": ["unreadable", "infrastructure", "infrastructure"],
+                "answers_drawn": 1, "infrastructure_errors": 2, "error_type": "timeout", "error": "boom"} in skipped
         assert {"id": "r1", "premise_index": 0, "unit_index": 1, "reason": "revision_failed",
-                "error_type": "timeout", "error": "boom"} in skipped
+                "outcome": "lost", "attempt_outcomes": ["unreadable", "infrastructure", "infrastructure"],
+                "answers_drawn": 1, "infrastructure_errors": 2, "error_type": "timeout", "error": "boom"} in skipped
 
     def test_failed_conclusion_negation_skips_the_item(self, tmp_path, fake_negator):
         claims = [{**CLAIMS[1], "conclusion": "RAISE conclusion"}, CLAIMS[0]]

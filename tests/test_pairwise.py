@@ -159,15 +159,48 @@ def test_an_unreadable_answer_is_a_row_without_a_choice(tmp_path, prompts):
 
 def test_a_lost_call_stops_the_stage(tmp_path, prompts):
     """A call that brought no answer is no unreadable answer."""
-    with pytest.raises(RuntimeError, match=r"d1\|obs1\|l\|c1\|n2\|rl: the call failed \(transport: timeout\)"):
+    with pytest.raises(RuntimeError, match=r"d1\|obs1\|l\|c1\|n2\|rl: the call is lost to backend errors "
+                                           r"\(transport: timeout\) after 0 of 1 answers"):
         _run(tmp_path, _AnsweringModel(lambda p: "A", fail_on="Scenario A: the street is dry"))
+
+
+def test_with_skip_lost_calls_a_lost_call_is_a_row_and_the_stage_goes_on(tmp_path, prompts):
+    """One unreadable answer, then two time limits: the model still owes answers, so the call
+    is lost. The row says so and what each attempt brought; it is not counted as unreadable."""
+    lost = LLMCallResult(success=False, error="timeout", error_type="timeout", raw_response="Both.",
+                         finish_reason="stop", attempts=3, answers_drawn=1, answers_allowed=3, infrastructure_errors=2,
+                         attempt_outcomes=("unreadable", "infrastructure", "infrastructure"))
+    model = _AnsweringModel(lambda p: "A", fail_on="Scenario A: the street is dry", failure=lost)
+    result = _run(tmp_path, model, skip_lost_calls=True)
+    rows = result.artifacts["rate.choices"]
+
+    assert len(rows) == 4
+    lost_rows = [r for r in rows if r["outcome"] == "lost"]
+    assert [r["order"] for r in lost_rows] == ["rl", "rl"]
+    assert {k: lost_rows[0][k] for k in ("letter", "chosen", "answer", "attempt_outcomes", "answers_drawn",
+                                         "infrastructure_errors", "attempts")} == {
+        "letter": None, "chosen": None, "answer": "Both.",
+        "attempt_outcomes": ["unreadable", "infrastructure", "infrastructure"],
+        "answers_drawn": 1, "infrastructure_errors": 2, "attempts": 3}
+    assert (result.metrics["lost"], result.metrics["unreadable"]) == (2, 0)
+    assert {r["outcome"] for r in rows if r["order"] == "lr"} == {"answered"}
+
+
+def test_skip_lost_calls_must_be_a_boolean():
+    from stagekit.stages.pairwise import PairwiseChoiceStage
+
+    stage_cfg = PipelineStageConfig(name="rate", stage_type="pairwise_choice",
+                                    config_override={**CONFIG, "skip_lost_calls": "yes"})
+    errors = PairwiseChoiceStage.check_stage_config(stage_cfg, AppConfig())
+    assert any("skip_lost_calls must be true or false" in e for e in errors)
 
 
 def test_answers_that_never_parsed_are_a_row_without_a_choice(tmp_path, prompts):
     """With a parser that fails without a letter (ab_letter_required) the
     retry loop ends in a parse failure: the row says so, the run goes on."""
     never_parsed = LLMCallResult(success=False, error="no letter", error_type="parse_failure",
-                                 raw_response="Both are plausible.", finish_reason="stop", attempts=10)
+                                 raw_response="Both are plausible.", finish_reason="stop", attempts=10,
+                                 answers_drawn=10, answers_allowed=10, attempt_outcomes=("unreadable",) * 10)
     model = _AnsweringModel(lambda p: "A", fail_on="Scenario A: the street is dry", failure=never_parsed)
     result = _run(tmp_path, model)
     rows = result.artifacts["rate.choices"]
@@ -177,14 +210,17 @@ def test_answers_that_never_parsed_are_a_row_without_a_choice(tmp_path, prompts)
     assert [r["order"] for r in unread] == ["rl", "rl"]
     assert {(r["chosen"], r["answer"], r["finish_reason"], r["attempts"]) for r in unread} == {
         (None, "Both are plausible.", "stop", 10)}
-    assert result.metrics["unreadable"] == 2
+    assert {r["outcome"] for r in unread} == {"unreadable"}
+    assert (result.metrics["unreadable"], result.metrics["lost"]) == (2, 0)
 
 
 @pytest.mark.parametrize("error_type", ["transport", "backend_contract", "auth", "TypeError"])
-def test_only_a_parse_failure_becomes_an_unreadable_row(tmp_path, prompts, error_type):
-    """Another failure with an earlier raw answer at hand is still a lost call."""
-    lost = LLMCallResult(success=False, error="boom", error_type=error_type, raw_response="Both.", attempts=3)
-    with pytest.raises(RuntimeError, match=rf"the call failed \({error_type}: boom\)"):
+def test_a_call_that_owes_answers_is_lost_also_with_a_raw_answer_at_hand(tmp_path, prompts, error_type):
+    """One unreadable answer came, then backend errors ended the call: it is lost, not unreadable."""
+    lost = LLMCallResult(success=False, error="boom", error_type=error_type, raw_response="Both.", attempts=3,
+                         answers_drawn=1, answers_allowed=3, infrastructure_errors=2,
+                         attempt_outcomes=("unreadable", "infrastructure", "infrastructure"))
+    with pytest.raises(RuntimeError, match=rf"lost to backend errors \({error_type}: boom\) after 1 of 3 answers"):
         _run(tmp_path, _AnsweringModel(lambda p: "A", fail_on="Scenario A: the street is dry", failure=lost))
 
 
@@ -219,3 +255,12 @@ def test_the_config_check_names_what_is_missing_or_malformed():
     assert any("prompts_by_form must map form names to templates" in e
                for e in errors(**{**CONFIG, "prompts_by_form": ["PROMPT_L"]}))
     assert errors(**CONFIG) == []
+
+
+def test_an_error_no_retry_can_fix_stops_the_stage_also_with_skip_lost_calls(tmp_path, prompts):
+    """A wrong key fails every call the same way; writing each as a lost row would hide it."""
+    fatal = LLMCallResult(success=False, error="401 Unauthorized", error_type="auth", attempts=1, answers_allowed=3,
+                          infrastructure_errors=1, attempt_outcomes=("infrastructure",), stopped_on_fatal_error=True)
+    model = _AnsweringModel(lambda p: "A", fail_on="Scenario A: the street is dry", failure=fatal)
+    with pytest.raises(RuntimeError, match="an error no retry can fix .*auth: 401 Unauthorized"):
+        _run(tmp_path, model, skip_lost_calls=True)

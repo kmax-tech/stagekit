@@ -43,16 +43,31 @@ def skip_metrics(skipped: list[dict]) -> dict:
     return {"skipped_total": len(skipped), "skipped_by_reason": count_reasons(skipped)}
 
 
-def failure_of(result: LLMCallResult) -> dict[str, str | None]:
-    """What a skip record keeps of a failed call, so the skip says why.
+def failure_of(result: LLMCallResult) -> dict[str, str | int | list[str] | None]:
+    """What a skip record keeps of a call without a usable value, so the skip says why.
 
     Returns:
-        ``error_type`` (``parse_failure``: the answer came and could not
-        be read; any other value: no usable answer came, e.g. ``timeout``)
-        and ``error``, the last message. Both None when the call succeeded
-        with an empty value.
+        outcome: what became of the call (``stagekit.models.outcomes``):
+            "unreadable" | "truncated" | "empty" — the model gave every
+            answer it was allowed and none could be read; "lost" — backend
+            errors are why answers are missing, so asking again can still
+            bring one; "answered" — the call succeeded with an empty value.
+        attempt_outcomes: what each attempt brought, in order; "infrastructure"
+            is a backend error.
+        answers_drawn, infrastructure_errors: the two counts of those attempts.
+        error_type, error: type and message of the last attempt that failed
+            (``parse_failure``: an answer the parser refused; any other
+            value: a backend error, e.g. ``timeout``). Both None when no
+            attempt failed.
     """
-    return {"error_type": result.error_type, "error": result.error}
+    return {
+        "outcome": result.outcome,
+        "attempt_outcomes": list(result.attempt_outcomes),
+        "answers_drawn": result.answers_drawn,
+        "infrastructure_errors": result.infrastructure_errors,
+        "error_type": result.error_type,
+        "error": result.error,
+    }
 
 
 #: The two labels CASA's vote and its estimand read (MNLI names, lowercased).
