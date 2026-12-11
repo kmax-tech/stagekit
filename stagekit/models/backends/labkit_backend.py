@@ -44,6 +44,18 @@ labkit sends its own default (``labkit.run.llm.DEFAULT_MAX_TOKENS``, 512),
 which cuts off a reasoning model whose trace counts against the cap. labkit
 keys its cache on the cap as sent.
 
+One call is sent at a time unless the caller names more where it binds the
+cache (``answers_through(cache, simultaneous_calls=N)``): a served model
+that answers several requests at once can answer each differently
+(server-side batching), so the number is a condition of the measurement,
+and the caller that owns the run sets and records it. A batch then sends
+the smaller of that number and ``meta.max_workers``. labkit's cache takes
+calls from several threads: each key's answer is written once as a whole
+file, and the lines of ``llm-calls.jsonl`` are appended under a lock
+(labkit 0.121.0, ``labkit/run/llm_cache.py``, ``labkit/formats/files.py``
+``write_once``); two calls with the same key at once both ask the model,
+and the first stored answer is the one later runs read.
+
 labkit is an optional dependency (``pip install stagekit[labkit]``),
 imported when a call is made.
 """
@@ -54,6 +66,7 @@ import inspect
 import threading
 from collections.abc import Generator
 from contextlib import contextmanager
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from stagekit.models.backends.backends_base import (
@@ -72,23 +85,45 @@ if TYPE_CHECKING:
 #: the same call. In no labkit release up to 0.120.0; if labkit names it otherwise, change it here.
 LABKIT_SAMPLE_ARGUMENT = "sample"
 
-#: the labkit cache bound by `answers_through`, one per process
-_bound: dict[str, Cache] = {}
+#: calls the backend sends at the same time when no binding names another number
+ONE_CALL_AT_A_TIME = 1
+
+
+@dataclass(frozen=True)
+class _Binding:
+    """What `answers_through` binds: the cache, and how many calls may go through it at once."""
+
+    cache: Cache
+    simultaneous_calls: int
+
+
+#: the binding made by `answers_through`, one per process, under the key "cache"
+_bound: dict[str, _Binding] = {}
 _bound_lock = threading.Lock()
 
 
 @contextmanager
-def answers_through(cache: Cache) -> Generator[None, None, None]:
+def answers_through(cache: Cache, *, simultaneous_calls: int = ONE_CALL_AT_A_TIME) -> Generator[None, None, None]:
     """Route every call of the labkit backend through CACHE while the block runs.
 
+    Args:
+        simultaneous_calls: How many calls a batch may send at the same time
+            while the block runs (the backend's ``max_safe_workers``); the
+            batch sends the smaller of this and ``meta.max_workers``. Above
+            1, a served model can answer differently than asked one call at
+            a time (module docstring).
+
     Raises:
+        ValueError: SIMULTANEOUS_CALLS is not an int of 1 or more.
         RuntimeError: When another cache is bound already — two caches in
             one process would mix two runs' records.
     """
+    if type(simultaneous_calls) is not int or simultaneous_calls < 1:
+        raise ValueError(f"simultaneous_calls must be an int of 1 or more, got {simultaneous_calls!r}")
     with _bound_lock:
         if "cache" in _bound:
             raise RuntimeError("a labkit cache is bound already; one run at a time")
-        _bound["cache"] = cache
+        _bound["cache"] = _Binding(cache, simultaneous_calls)
     try:
         yield
     finally:
@@ -138,14 +173,18 @@ def _which_answer(cache: Cache, *, redraw: int, sample_slot: str | None) -> dict
 class LabkitBackend(LLMBackend):
     """``model_name`` is the `models.toml` alias; temperature and token cap are sent as given.
 
-    One request at a time, as stagekit's ollama backend with one server: a
-    served model answering parallel requests can answer differently
-    (server-side batching), and the pinned runs were made that way.
+    One request at a time, as stagekit's ollama backend with one server,
+    unless the bound cache's binding names more (`answers_through`).
     """
 
     name = "labkit"
-    max_safe_workers = 1
     config_fields = ("max_tokens",)
+
+    @property
+    def max_safe_workers(self) -> int:  # type: ignore[override]  # the base class holds a fixed number
+        """Calls a batch may send at once: the binding's number, 1 without a binding."""
+        binding = _bound.get("cache")
+        return ONE_CALL_AT_A_TIME if binding is None else binding.simultaneous_calls
 
     def __init__(self, model_name: str, temperature: float = 1, max_tokens: int | None = None):
         """Args:
@@ -177,7 +216,8 @@ class LabkitBackend(LLMBackend):
         """
         from labkit.run import llm, llm_cache
 
-        cache = _bound.get("cache")
+        binding = _bound.get("cache")
+        cache = None if binding is None else binding.cache
         try:
             if cache is None:
                 response = llm.complete_response(

@@ -5,15 +5,21 @@ same ``complete`` signature. The real cache runs in fallacy-detection's
 area experiments/02-pilot-bigbench-zs-raw (step 4b of the stagekit plan, labkit docs/notes/2026-11-03-stagekit-plan.md).
 """
 
+from threading import Barrier
 from types import SimpleNamespace
 
 import pytest
 from labkit.run import llm, llm_cache
 
 from stagekit.models.backends.factory import build_backend
-from stagekit.models.backends.labkit_backend import LabkitBackend, answers_through
+from stagekit.models.backends.labkit_backend import (
+    LabkitBackend,
+    answers_through,
+    labkit_cache_bound,
+)
 from stagekit.models.llm_cache import CacheCorruptionError, CacheMiss
-from tests.llm_harness import HarnessModel, meta_cfg, model_cfg
+from stagekit.prompts.base import PromptTemplate
+from tests.llm_harness import FakeParser, HarnessModel, meta_cfg, model_cfg
 
 
 def _response(text, finish_reason="stop"):
@@ -82,6 +88,50 @@ def test_the_binding_ends_with_the_block_and_is_one_at_a_time(monkeypatch):
             with answers_through(FakeCache()):
                 pass
     assert _backend().generate("p").raw == "uncached"
+
+
+def test_one_request_at_a_time_unless_the_binding_names_more(monkeypatch):
+    backend = _backend()
+    assert backend.max_safe_workers == 1
+    with answers_through(FakeCache()):
+        assert backend.max_safe_workers == 1
+    with answers_through(FakeCache(), simultaneous_calls=4):
+        assert backend.max_safe_workers == 4
+    assert backend.max_safe_workers == 1
+
+
+@pytest.mark.parametrize("not_a_count", [0, -1, 2.0, True])
+def test_a_binding_refuses_a_number_of_simultaneous_calls_that_is_no_count(not_a_count):
+    with pytest.raises(ValueError, match="simultaneous_calls"):
+        with answers_through(FakeCache(), simultaneous_calls=not_a_count):
+            pass
+    assert not labkit_cache_bound()
+
+
+class CacheThatWaitsForFour(FakeCache):
+    """Answers only once four calls are inside ``complete`` together; alone, a call times out."""
+
+    def __init__(self):
+        super().__init__()
+        self.together = Barrier(4)
+
+    def complete(self, alias, prompt, **arguments):
+        self.together.wait(timeout=5)
+        return super().complete(alias, prompt, **arguments)
+
+
+def test_a_batch_sends_as_many_calls_at_once_as_the_binding_names():
+    """Eight tasks with 50 configured workers: the binding's 4 is the limit that holds, and each
+    task gets the answer to its own prompt."""
+    cache = CacheThatWaitsForFour()
+    model = HarnessModel(
+        model_cfg(backend="labkit"), meta_cfg(max_workers=50, max_retries=0), backend=_backend(),
+    )
+    template = PromptTemplate(name="t", template_str="Q: $question", required_fields=["question"])
+    tasks = [{"question": str(i), "item_id": f"i{i}"} for i in range(8)]
+    with answers_through(cache, simultaneous_calls=4):
+        results = model.run_llm_tasks_with(template=template, parser=FakeParser(), tasks=tasks, desc="d")
+    assert [r.value for r in results] == [{"text": f"answer 0 to Q: {i}"} for i in range(8)]
 
 
 def test_a_replay_miss_stops_the_call_instead_of_being_retried():
