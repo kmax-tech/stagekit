@@ -28,10 +28,11 @@ bert = ["torch>=2.9.1", "transformers>=4.57.1"]
 tracking = ["mlflow>=3.7.0", "wandb>=0.23.1"]
 # The labkit backend (stagekit/models/backends/labkit_backend.py). The API it
 # calls (llm.complete_response, llm_cache.Cache) is in labkit from 0.108.0
-# on. A retry after a parse failure needs Cache.complete(redraw=…), added
-# after labkit 0.119.0 and in no release yet: for that, install labkit
-# editable from its main branch.
-labkit = ["labkit>=0.108.0"]
+# on. A retry after a parse failure needs Cache.complete(redraw=…), in
+# labkit from 0.120.0 on; several independent answers to one prompt (a
+# task's sample_slot) need Cache.complete(sample=…), from 0.121.0 on. An
+# older labkit refuses such a call as a backend contract error.
+labkit = ["labkit>=0.121.0"]
 # The CASA topic (stagekit_casa/, loaded with `topics: [stagekit_casa]`).
 # negate is the rule-based negator of the original; it downloads
 # en_core_web_md on first use, so the model is named here and an offline

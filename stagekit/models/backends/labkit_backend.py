@@ -82,7 +82,7 @@ if TYPE_CHECKING:
     from labkit.run.llm_cache import Cache
 
 #: the argument of labkit's ``Cache.complete`` that names one of several independent answers to
-#: the same call. In no labkit release up to 0.120.0; if labkit names it otherwise, change it here.
+#: the same call; in labkit from 0.121.0 on.
 LABKIT_SAMPLE_ARGUMENT = "sample"
 
 #: calls the backend sends at the same time when no binding names another number

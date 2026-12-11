@@ -84,7 +84,7 @@ Seven backends are registered in `stagekit/models/backends/factory.py`: `openai`
 
 stagekit's cache holds parsed answers below `meta.cache_dir`. The key is made from backend, rendered prompt, model name, temperature (only when the backend sends it), parser id, prompt version and the backend's further parameters (`LLMCache.make_key`, `stagekit/models/llm_cache.py`). `meta.cache_mode` is `normal` or `replay`; in a replay every answer comes from the cache and a miss raises `CacheMiss`.
 
-The `labkit` backend goes through labkit's cache of raw answers instead and must run with `meta.enable_cache=false`; a retry after a parse failure asks labkit for a further answer (`stagekit/models/backends/labkit_backend.py`).
+The `labkit` backend goes through labkit's cache of raw answers instead and must run with `meta.enable_cache=false`; a retry after a parse failure asks labkit for a further answer, and a batch sends one call at a time unless the caller names more where it binds the cache (`answers_through(cache, simultaneous_calls=N)`, `stagekit/models/backends/labkit_backend.py`).
 
 ## Run identity and pins
 
