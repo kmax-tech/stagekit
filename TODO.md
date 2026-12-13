@@ -179,7 +179,12 @@ Offen:
 - **Echter Lauf:** ein Durchgang mit einem echten Modell, bei dem ein Infrastrukturfehler vorkommt (etwa ein Modellwechsel am Proxy mitten im Lauf), und die Zeilen ansehen.
 - **Zählung im Laufbericht:** `llm_stats` zählt Wiederholungen und Fehlerarten wie bisher, aber nicht die Aufrufe je Ausgang. Ob das gebraucht wird, zeigt der Probelauf des Labors.
 
-## Dritte Antwort „gleich“ im Paarvergleich — Auftrag vom 2026-12-13, nicht begonnen
+## Dritte Antwort „gleich“ im Paarvergleich — Auftrag vom 2026-12-13, gebaut am 2026-12-13
+
+Stand (Claude, 2026-12-13, auf Ansage von Max): Die Punkte 1, 3, 4 und 6 unten sind gebaut. `pairwise_choice` schreibt für den Buchstaben „TIE“ in beiden Reihenfolgen `chosen` gleich `"tie"` und zählt sie in den Metriken unter `ties`; jeder Buchstabe außer A, B, TIE bricht die Stufe mit der Zeilen-ID ab, statt als Platz B zu zählen (`stagekit/stages/pairwise.py`, `chosen_option`). Die Faltung des Rangmodells lehnt eine Zeile mit `"tie"` ab; sie hätte sie sonst als Niederlage der ersten Option gezählt (`stagekit/analysis/bradley_terry.py`, `fold_orders`). Abweichend vom Auftrag, Vorschlag von Claude, von Max nicht eigens bestätigt: kein Schalter `allow_tie` (Punkt 2), weil der gewählte Parser schon bestimmt, ob „TIE“ vorkommen kann, und die Parser des Kerns es nie liefern; kein dritter Parser im Kern (Punkt 5), das Labor registriert seinen. Geprüft mit Ersatzantworten (`tests/test_pairwise.py`, `tests/test_bradley_terry.py`), nicht an einem Modell. Offen: Push, danach hebt das Labor seinen Pin.
+
+Der Auftrag, wie er kam:
+
 
 Wunsch aus dem Paper-Labor (`/Users/max/projects/argmining27-paper`, dort `TODO.md`, „Notiert, nicht geplant“, Punkt 11). Max hat am 2026-12-13 entschieden: Der Vergleichsprompt des Szenarienverfahrens bekommt neben A und B eine dritte Antwort, „TIE“ (keines der beiden Szenarien ist wahrscheinlicher), und das Verfahren läuft damit als eigenes Experiment auf `hong-main` und `scenario-pairs`. Die gespeicherten Szenarien des Hauptlaufs werden wiederverwendet, nur die Vergleiche werden neu gefragt. Ein „TIE“ zählt im Stützungswert als halber Sieg für jede Seite.
 

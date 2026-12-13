@@ -241,6 +241,44 @@ def test_a_parser_without_a_letter_is_refused(tmp_path, prompts):
         _run(tmp_path, _AnsweringModel(lambda p: "A"), parser="answer_text")
 
 
+@pytest.fixture()
+def letter_as_given(monkeypatch):
+    """A project's parser with a third answer: registered as ``letter_as_given``, it hands the
+    stripped answer on as the letter, so a test decides what the stage is given."""
+    from stagekit.parsers import registry as parser_registry
+    from stagekit.parsers.answers import ABLetterParser
+
+    class LetterAsGiven(ABLetterParser):
+        cache_id = "letter_as_given_test"
+
+        def parse(self, response_str, fields=None):
+            return {"letter": response_str.strip()}
+
+    reg = LazyRegistry("parser", dict(parser_registry.PARSER_MODULE_MAP))
+    reg.register("letter_as_given")(LetterAsGiven)
+    monkeypatch.setattr(parser_registry, "PARSER_REGISTRY", reg)
+
+
+def test_a_tie_is_its_own_choice_in_both_orders_and_is_counted(tmp_path, prompts, letter_as_given):
+    """The third answer names neither option: the same value under lr and rl, never a win of slot B."""
+    result = _run(tmp_path, _AnsweringModel(lambda p: "TIE" if "explains" in p else "B"), parser="letter_as_given")
+    rows = result.artifacts["rate.choices"]
+    assert [(r["form"], r["order"], r["letter"], r["chosen"]) for r in rows] == [
+        ("l", "lr", "TIE", "tie"), ("l", "rl", "TIE", "tie"), ("g", "lr", "B", "second"), ("g", "rl", "B", "first")]
+    assert {r["outcome"] for r in rows} == {"answered"}
+    assert (result.metrics["ties"], result.metrics["unreadable"], result.metrics["count"]) == (2, 0, 4)
+
+
+def test_without_a_tie_the_count_of_ties_is_zero(tmp_path, prompts):
+    assert _run(tmp_path, _AnsweringModel(lambda p: "A")).metrics["ties"] == 0
+
+
+@pytest.mark.parametrize("letter", ["C", "b", "tie", "EQUAL", ""])
+def test_a_letter_that_is_none_of_a_b_tie_is_refused_and_not_counted_as_b(tmp_path, prompts, letter_as_given, letter):
+    with pytest.raises(ValueError, match=r"d1\|obs1\|l\|c1\|n2\|lr.*letter_as_given.*none of 'A', 'B', 'TIE'"):
+        _run(tmp_path, _AnsweringModel(lambda p: letter), parser="letter_as_given")
+
+
 def test_the_config_check_names_what_is_missing_or_malformed():
     from stagekit.stages.pairwise import PairwiseChoiceStage
 

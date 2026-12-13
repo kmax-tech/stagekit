@@ -77,14 +77,25 @@ def fold_orders(rows: Iterable[Mapping], *, group_by: Sequence[str]) -> tuple[di
     Returns:
         (preferences by (group values, first, second), the pairs dropped for
         a missing order, sorted) — the caller reports the dropped ones.
+
+    Raises:
+        ValueError: A row's ``chosen`` is neither "first", "second" nor None,
+            e.g. "tie" from a prompt with a third answer: the fold has no
+            rule for it, and counting it as "second" would be a loss of the
+            first option nobody answered.
     """
     shares: dict[PairKey, dict[str, list[bool]]] = defaultdict(lambda: defaultdict(list))
     seen: set[PairKey] = set()
     for row in rows:
         key = (tuple(row[f] for f in group_by), row["first"], row["second"])
         seen.add(key)
-        if row["chosen"] is not None:
-            shares[key][row["order"]].append(row["chosen"] == "first")
+        if row["chosen"] is None:
+            continue
+        if row["chosen"] not in ("first", "second"):
+            raise ValueError(
+                f"row {row.get('id', key)!r}: chosen is {row['chosen']!r}, not 'first' or 'second' — "
+                f"the fold over both orders has no rule for a third answer")
+        shares[key][row["order"]].append(row["chosen"] == "first")
     prefs: dict[PairKey, float] = {}
     for key, by_order in shares.items():
         if set(by_order) == {"lr", "rl"}:

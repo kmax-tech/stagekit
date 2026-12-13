@@ -16,9 +16,13 @@ the row artifact ``choices`` (JSONL):
     answer        the raw answer, never repaired; for a call without a
                   read answer, the last answer that was not empty ("" when
                   all were or none came)
-    letter        "A" | "B" | None, by the stage's ``parser`` (``{"letter": ...}``).
-                  None is a call without a read letter; ``outcome`` says why
-    chosen        "first" | "second" | None — the option the letter picked
+    letter        "A" | "B" | "TIE" | None, by the stage's ``parser`` (``{"letter": ...}``).
+                  None is a call without a read letter; ``outcome`` says why.
+                  "TIE" is a third answer, neither option preferred: only a
+                  parser a project registers for a prompt that offers it
+                  returns it, the core's ``ab_letter`` parsers never do
+    chosen        "first" | "second" | "tie" | None — the option the letter
+                  picked; "tie" for the letter "TIE", in both orders
     finish_reason as the backend reported it
     outcome       what became of the call (``stagekit.models.outcomes``):
                   "answered"; "unreadable" | "truncated" | "empty" — the model
@@ -64,14 +68,28 @@ ORDERS: dict[str, tuple[str, str]] = {"lr": ("first", "second"), "rl": ("second"
 #: placeholders the two options fill when the config names none
 DEFAULT_SLOTS = ("a", "b")
 DEFAULT_ROW_ID = "{id}|{form}|{order}"
+#: the letter of the third answer (neither option preferred), and its value in ``chosen``
+TIE_LETTER = "TIE"
+TIE = "tie"
 
 
 def chosen_option(order: str, letter: str | None) -> str | None:
-    """The option ("first" | "second") LETTER picks under ORDER; None for no letter."""
+    """What LETTER picks under ORDER: the option on its slot ("first" | "second") for "A" and "B",
+    ``TIE`` for ``TIE_LETTER`` whatever the order; None for no letter.
+
+    Raises:
+        ValueError: LETTER is none of "A", "B", ``TIE_LETTER`` — never read as slot B.
+    """
     if letter is None:
         return None
+    if letter == TIE_LETTER:
+        return TIE
     on_a, on_b = ORDERS[order]
-    return on_a if letter == "A" else on_b
+    if letter == "A":
+        return on_a
+    if letter == "B":
+        return on_b
+    raise ValueError(f"letter {letter!r} is none of 'A', 'B', {TIE_LETTER!r}")
 
 
 def _two(value: Any) -> bool:
@@ -87,7 +105,10 @@ class PairwiseChoiceStage(LLMWorkflowStage):
     Config (``config_override``):
         prompts_by_form: {form: template} — the templates sent, one per form.
         parser: the parser reading each answer; returns ``{"letter": "A" | "B" | None}`` (``ab_letter``,
-            or ``ab_letter_required``, which asks again for an answer without a letter).
+            or ``ab_letter_required``, which asks again for an answer without a letter). A project's
+            parser for a prompt with a third answer may also return ``"TIE"``; the row then has
+            ``chosen`` "tie", the metrics count it under ``ties``, and ``bradley_terry`` refuses
+            such rows. Any other letter stops the stage.
         option_fields: [first, second] — the record fields holding the two option texts.
         option_id_fields: [first, second] — record fields naming the options in the rows (optional).
         slots: [A, B] — the template placeholders the options fill (default ["a", "b"]).
@@ -142,8 +163,8 @@ class PairwiseChoiceStage(LLMWorkflowStage):
 
         Ends early: a record without a named field raises KeyError (1); a lost call — backend
         errors are why it has no answer — raises RuntimeError (1) unless ``skip_lost_calls`` is
-        true; a parser result without ``letter`` raises ValueError (1); two rows under one id
-        raise ValueError (2). A call whose answers all came and were not read ends nothing: it is
+        true; a parser result without ``letter``, or with a letter that is none of "A", "B",
+        "TIE", raises ValueError (1); two rows under one id raise ValueError (2). A call whose answers all came and were not read ends nothing: it is
         a row with letter None.
         """
         stage_name = ctx.stage_cfg.name
@@ -170,6 +191,7 @@ class PairwiseChoiceStage(LLMWorkflowStage):
         return StageResult(  # 3
             metrics={"count": len(rows),
                      "unreadable": sum(r["letter"] is None and r["outcome"] != "lost" for r in rows),
+                     "ties": sum(r["chosen"] == TIE for r in rows),
                      "lost": sum(r["outcome"] == "lost" for r in rows),
                      **LLMCallResult.summarize(results)},
             artifacts={f"{stage_name}.choices": rows},
@@ -224,7 +246,7 @@ class PairwiseChoiceStage(LLMWorkflowStage):
         Raises:
             RuntimeError: The call was lost and ``skip_lost_calls`` is false; or it ended on an
                 error no retry can fix (``LLMCallResult.stopped_on_fatal_error``), whatever the switch.
-            ValueError: The parser returned no ``letter``.
+            ValueError: The parser returned no ``letter``, or one that is none of "A", "B", "TIE".
         """
         from stagekit.parsers.registry import get_parser
         from stagekit.prompts.registry import get_prompt
@@ -246,11 +268,15 @@ class PairwiseChoiceStage(LLMWorkflowStage):
             letter = result.value["letter"]
         else:
             raise ValueError(f"parser '{parser_name}' returned no 'letter' for {row['id']}: {result.value!r}")
+        try:
+            chosen = chosen_option(row["order"], letter)
+        except ValueError as exc:
+            raise ValueError(f"{row['id']}: parser '{parser_name}' returned a {exc}") from exc
         fields = get_parser(parser_name).prepare_fields(dict(task["fields"]))
         prompt = PromptRenderer.render(get_prompt(template_name), fields)
         return {**row, "prompt_sha256": hashlib.sha256(prompt.encode()).hexdigest(),
                 "answer": result.raw_response or "",
-                "letter": letter, "chosen": chosen_option(row["order"], letter), "finish_reason": result.finish_reason,
+                "letter": letter, "chosen": chosen, "finish_reason": result.finish_reason,
                 "outcome": outcome, "attempt_outcomes": list(result.attempt_outcomes),
                 "answers_drawn": result.answers_drawn, "infrastructure_errors": result.infrastructure_errors,
                 "attempts": result.attempts}
@@ -260,7 +286,8 @@ class PairwiseChoiceStage(LLMWorkflowStage):
 class BradleyTerryStage(PipelineStage):
     """Bradley-Terry log-strengths per group from the ``choices`` rows of the stage it depends on.
 
-    No model. The rows are folded per pair over both orders
+    No model. A row whose ``chosen`` is "tie" (a third answer of ``pairwise_choice``) stops the
+    stage with ValueError: the fold has no rule for it. The rows are folded per pair over both orders
     (``stagekit.analysis.bradley_terry.fold_orders``) and fitted per group
     (``strengths_by_group``). Row artifact ``strengths``: one row per group
     and option — the ``group_by`` fields, ``option``, ``log_strength``

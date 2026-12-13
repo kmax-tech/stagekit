@@ -52,6 +52,13 @@ def test_a_pair_with_one_order_unreadable_is_dropped_and_named():
     assert dropped == [(("l",), "c1", "n1")]
 
 
+def test_a_tie_is_refused_by_the_fold_and_not_counted_as_a_loss_of_the_first_option():
+    """``pairwise_choice`` writes ``chosen`` "tie" for a third answer; the fold has no rule for it."""
+    rows = [{**_row("l", "c1", "n1", "lr", "tie"), "id": "r1"}, _row("l", "c1", "n1", "rl", "first")]
+    with pytest.raises(ValueError, match=r"r1.*'tie'.*'first' or 'second'"):
+        fold_orders(rows, group_by=["form"])
+
+
 def test_strengths_are_fitted_per_group():
     rows = [_row(g, "c1", "n1", order, chosen)
             for g, chosen_lr, chosen_rl in (("l", "first", "first"), ("g", "second", "second"))
