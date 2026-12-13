@@ -179,6 +179,25 @@ Offen:
 - **Echter Lauf:** ein Durchgang mit einem echten Modell, bei dem ein Infrastrukturfehler vorkommt (etwa ein Modellwechsel am Proxy mitten im Lauf), und die Zeilen ansehen.
 - **Zählung im Laufbericht:** `llm_stats` zählt Wiederholungen und Fehlerarten wie bisher, aber nicht die Aufrufe je Ausgang. Ob das gebraucht wird, zeigt der Probelauf des Labors.
 
+## Dritte Antwort „gleich“ im Paarvergleich — Auftrag vom 2026-12-13, nicht begonnen
+
+Wunsch aus dem Paper-Labor (`/Users/max/projects/argmining27-paper`, dort `TODO.md`, „Notiert, nicht geplant“, Punkt 11). Max hat am 2026-12-13 entschieden: Der Vergleichsprompt des Szenarienverfahrens bekommt neben A und B eine dritte Antwort, „TIE“ (keines der beiden Szenarien ist wahrscheinlicher), und das Verfahren läuft damit als eigenes Experiment auf `hong-main` und `scenario-pairs`. Die gespeicherten Szenarien des Hauptlaufs werden wiederverwendet, nur die Vergleiche werden neu gefragt. Ein „TIE“ zählt im Stützungswert als halber Sieg für jede Seite.
+
+Das Problem im Kern: `pairwise_choice` kennt nur zwei Antworten. `chosen_option` (`stagekit/stages/pairwise.py:69`) gibt für jeden Buchstaben, der nicht „A“ ist, die Option auf Platz B zurück. Liefert ein Parser `{"letter": "TIE"}`, schreibt die Stufe heute still eine Zeile mit `chosen` gleich der B-Option. Ein Unentschieden würde also als Sieg einer Seite gezählt, ohne Fehler.
+
+Zu bauen:
+
+1. **`chosen_option` liest drei Werte und lehnt jeden anderen ab.** „A“ und „B“ wie bisher; für ein Unentschieden ein eigener Wert in `chosen` (Vorschlag: `"tie"` neben `"first"` und `"second"`); jeder andere Buchstabe ist ein `ValueError` mit der Zeilen-ID. Der Wert für das Unentschieden in `letter` ist festzulegen (Vorschlag: `"TIE"`, wie das Labor ihn liest).
+2. **Die Stufe sagt, welche Antworten sie erwartet.** Ein Schalter in der Stufenkonfiguration (Vorschlag: `allow_tie: true`, Vorgabe aus); ohne ihn bleibt ein Parser-Ergebnis „TIE“ ein Fehler, damit eine bestehende Pipeline nicht unbemerkt eine dritte Antwort bekommt. `check_stage_config` prüft den Schalter.
+3. **Zählung in den Metriken der Stufe.** Neben `unreadable` die Zahl der Unentschieden.
+4. **`bradley_terry` prüfen.** Die Stufe liest `chosen` aus den Zeilen. Entweder sie lehnt Zeilen mit Unentschieden ab, oder sie zählt sie nach einer festgelegten Regel; still übergehen darf sie sie nicht.
+5. **Kern-Parser.** `ab_letter` und `ab_letter_required` (`stagekit/parsers/answers.py`) bleiben bei zwei Buchstaben. Ob der Kern einen dritten Parser für A, B, TIE bekommt oder das Labor seinen eigenen mitbringt, ist offen; das Labor hat den Leser schon (`lib/comparison.py`, `read_choice`: nur das bloße Wort TIE, sonst wie beim Buchstaben).
+6. **Tests.** Je ein Fall mit Ersatzantworten: „TIE“ mit Schalter gibt eine Zeile mit `chosen` „tie“; „TIE“ ohne Schalter bricht ab; ein unbekannter Buchstabe bricht ab; beide Reihenfolgen (`lr`, `rl`) geben für „TIE“ denselben Wert.
+
+Was das Labor danach selbst tut (nicht Teil dieses Auftrags): Parser `scenario_choice` mit `read_choice` registrieren, `score_rows` (`lib/argmining_topic/stages.py`) auf die Regel „halber Sieg“ umstellen (`support_score.share_with_ties_as_half` ist gebaut), stagekit-Pin heben, eigenes Protokoll.
+
+Nicht nötig für den ersten Teil des Experiments: Der Vergleich vorgegebener Szenarien (`experiments/01-comparison-with-tie-answer` im Labor) ruft das Modell ohne stagekit auf und kann vorher laufen.
+
 ## Notiert, nicht geplant
 
 ### Probe aus einem zweiten Projekt, 7.12.
